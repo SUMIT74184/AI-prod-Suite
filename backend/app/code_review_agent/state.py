@@ -47,8 +47,8 @@ class ReviewState(TypedDict):
     context_files: Dict[str, str]          # Files read from the repo to build context
 
     # --- Tooling (Interactive Protocol) ---
-    pending_tool_calls: List[ToolCall]     # Tools the CLI needs to run
-    tool_results: Dict[str, Any]           # Results returned by the CLI
+    allow_tool_calls: bool                 # True only for the CLI, which can run tools and resume
+    pending_tool_calls: List[dict]         # ToolCall dicts the CLI needs to run
 
     # --- Raw Agent Findings ---
     raw_findings: List[dict]               # All findings from all agents
@@ -73,13 +73,13 @@ class ReviewState(TypedDict):
 # Initial state factory
 # ---------------------------------------------------------------------------
 
-def initial_state(git_diff: str, repo_name: str = "unknown") -> ReviewState:
+def initial_state(git_diff: str, repo_name: str = "unknown", allow_tool_calls: bool = False) -> ReviewState:
     return ReviewState(
         repo_name=repo_name,
         git_diff=git_diff,
         context_files={},
+        allow_tool_calls=allow_tool_calls,
         pending_tool_calls=[],
-        tool_results={},
         raw_findings=[],
         validated_findings=[],
         deduplicated_findings=[],

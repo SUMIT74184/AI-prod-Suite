@@ -19,7 +19,9 @@ Usage:
 
 import os
 import json
+import time
 import logging
+import threading
 from typing import Generator
 import httpx
 from dotenv import load_dotenv
@@ -56,14 +58,15 @@ def _get_gemini():
 # Public API
 # ---------------------------------------------------------------------------
 
-def generate_text(prompt: str, model: str = "") -> str:
+def generate_text(prompt: str, model: str = "", timeout: float = 90.0) -> str:
     """
     Generate text using the best available LLM provider.
 
     Args:
-        prompt: The full prompt to send to the model.
-        model:  Optional model override. If empty, uses OPENROUTER_MODEL or
-                GENERATION_MODEL depending on which provider is active.
+        prompt:  The full prompt to send to the model.
+        model:   Optional model override. If empty, uses OPENROUTER_MODEL or
+                 GENERATION_MODEL depending on which provider is active.
+        timeout: Seconds to wait for an OpenRouter reply before giving up.
 
     Returns:
         The generated text as a string.
@@ -72,9 +75,38 @@ def generate_text(prompt: str, model: str = "") -> str:
         RuntimeError if no API key is configured.
     """
     if OPENROUTER_API_KEY:
-        return _generate_via_openrouter(prompt, model or OPENROUTER_MODEL)
+        return _generate_via_openrouter(prompt, model or OPENROUTER_MODEL, timeout)
     else:
         return _generate_via_gemini(prompt)
+
+
+class LLMCancelled(Exception):
+    """Raised when a cancellable call is stopped because nobody is waiting for it."""
+
+
+def generate_text_cancellable(prompt: str, cancel: threading.Event, model: str = "", timeout: float = 90.0) -> str:
+    """
+    Like generate_text, but stops as soon as `cancel` is set.
+
+    The reply is streamed so the cancel flag can be checked between chunks;
+    leaving the stream closes the connection, which tells the provider to stop
+    generating. `timeout` caps the whole call, not just the wait between chunks.
+
+    Raises:
+        LLMCancelled if `cancel` was set before the reply finished.
+        httpx.TimeoutException if the reply takes longer than `timeout`.
+    """
+    if cancel.is_set():
+        raise LLMCancelled()
+    if OPENROUTER_API_KEY:
+        return _generate_via_openrouter_cancellable(prompt, model or OPENROUTER_MODEL, cancel, timeout)
+
+    chunks = []
+    for chunk in _generate_via_gemini_stream(prompt):
+        if cancel.is_set():
+            raise LLMCancelled()
+        chunks.append(chunk)
+    return "".join(chunks)
 
 
 def generate_text_stream(prompt: str, model: str = "") -> Generator[str, None, None]:
@@ -109,7 +141,7 @@ def get_active_provider() -> str:
 # Internal: OpenRouter
 # ---------------------------------------------------------------------------
 
-def _generate_via_openrouter(prompt: str, model: str) -> str:
+def _generate_via_openrouter(prompt: str, model: str, timeout: float = 90.0) -> str:
     """Call OpenRouter's OpenAI-compatible /chat/completions endpoint."""
     url = "https://openrouter.ai/api/v1/chat/completions"
     headers = {
@@ -125,7 +157,7 @@ def _generate_via_openrouter(prompt: str, model: str) -> str:
 
     logger.info("[llm_client] OpenRouter → model=%s prompt_len=%d", model, len(prompt))
 
-    with httpx.Client(timeout=90.0) as client:
+    with httpx.Client(timeout=timeout) as client:
         res = client.post(url, headers=headers, json=payload)
         res.raise_for_status()
         data = res.json()
@@ -141,8 +173,60 @@ def _generate_via_openrouter(prompt: str, model: str) -> str:
     if "choices" not in data or not data["choices"]:
         raise RuntimeError(f"OpenRouter returned response without choices: {data}")
 
-    content = data["choices"][0]["message"]["content"]
+    content = data["choices"][0]["message"]["content"] or ""
     logger.info("[llm_client] OpenRouter reply len=%d", len(content))
+    return content
+
+
+def _generate_via_openrouter_cancellable(prompt: str, model: str, cancel: threading.Event, timeout: float) -> str:
+    """Stream from OpenRouter, checking `cancel` and the overall deadline on every line."""
+    url = "https://openrouter.ai/api/v1/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+        "HTTP-Referer": SITE_URL,
+        "X-Title": SITE_NAME,
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "stream": True,
+    }
+
+    logger.info("[llm_client] OpenRouter cancellable → model=%s prompt_len=%d", model, len(prompt))
+    deadline = time.monotonic() + timeout
+    chunks = []
+
+    with httpx.Client(timeout=timeout) as client:
+        with client.stream("POST", url, headers=headers, json=payload) as response:
+            response.raise_for_status()
+            # OpenRouter sends ": OPENROUTER PROCESSING" comment lines while the model
+            # thinks, so this loop wakes up regularly even before the first token.
+            for line in response.iter_lines():
+                if cancel.is_set():
+                    logger.info("[llm_client] Cancelled after %d chunks; closing stream", len(chunks))
+                    raise LLMCancelled()
+                if time.monotonic() > deadline:
+                    raise httpx.ReadTimeout(f"no complete reply within {timeout:g} s")
+                if not line.startswith("data: "):
+                    continue
+                data_str = line[6:].strip()
+                if data_str == "[DONE]":
+                    break
+                try:
+                    data = json.loads(data_str)
+                except json.JSONDecodeError:
+                    logger.warning("[llm_client] Failed to parse OpenRouter SSE chunk")
+                    continue
+                if "error" in data:
+                    err = data["error"]
+                    raise RuntimeError(f"OpenRouter API error: {err.get('message', err) if isinstance(err, dict) else err}")
+                if data.get("choices"):
+                    chunk = data["choices"][0].get("delta", {}).get("content") or ""
+                    chunks.append(chunk)
+
+    content = "".join(chunks)
+    logger.info("[llm_client] OpenRouter cancellable reply len=%d", len(content))
     return content
 
 

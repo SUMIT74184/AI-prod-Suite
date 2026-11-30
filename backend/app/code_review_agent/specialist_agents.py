@@ -1,164 +1,223 @@
 """
 code_review_agent/specialist_agents.py
 ======================================
-Dedicated LLM agents for specific code review domains.
-They read the git_diff and context_files, and append Findings.
-Currently designed to run sequentially to respect rate limits.
+One LLM call that reviews the code through all five specialist lenses
+(bug, security, performance, architecture, quality).
+
+This replaces the five sequential agent nodes. The same call also returns
+the summary, refactoring tips, fixes and unit tests, so a review needs
+one LLM round trip instead of eight or nine.
 """
 
+import re
 import json
+import time
 import uuid
 import logging
-from app.core.llm_client import generate_text
+import httpx
+from typing import Optional
+from langchain_core.runnables import RunnableConfig
+from app.core.llm_client import generate_text, generate_text_cancellable, LLMCancelled
 from app.code_review_agent.state import ReviewState, Finding
+from app.code_review_agent.json_parsing import parse_list_reply
 
 logger = logging.getLogger(__name__)
 
-def _parse_agent_response(agent_name: str, raw_response: str) -> list:
-    """Parses LLM JSON into a list of Finding objects."""
-    raw = raw_response.strip()
-    if raw.startswith("```json"): raw = raw[7:]
-    if raw.startswith("```"): raw = raw[3:]
-    if raw.endswith("```"): raw = raw[:-3]
-    
-    findings = []
+AGENTS = ("bug", "security", "performance", "architecture", "quality")
+MAX_ATTEMPTS = 2
+LLM_TIMEOUT_S = 40        # give up on a stuck call after 40 s instead of 90 s
+RATE_LIMIT_WAIT_S = 5     # wait before retrying a 429 when no Retry-After is given
+MAX_RATE_LIMIT_WAIT_S = 10
+
+SEVERITIES = ("critical", "high", "medium", "low")
+SEVERITY_ALIASES = {"blocker": "critical", "major": "high", "error": "high",
+                    "moderate": "medium", "warning": "medium", "minor": "low", "info": "low"}
+CONFIDENCE_WORDS = {"high": 0.9, "medium": 0.75, "low": 0.5}
+
+
+def _extract_review(raw: str) -> tuple[dict, bool]:
+    """Parse the review reply. Returns (parsed, complete); raises ValueError if unusable."""
+    return parse_list_reply(raw, "findings")
+
+
+def _to_finding(item) -> Finding | None:
+    """Turn one reply item into a Finding, repairing odd fields. None if it can't be used."""
+    if not isinstance(item, dict) or not str(item.get("description", "")).strip():
+        return None
+
+    agent = str(item.get("agent", "")).lower()
+    severity = str(item.get("severity", "medium")).lower()
+    severity = SEVERITY_ALIASES.get(severity, severity)
     try:
-        parsed = json.loads(raw.strip())
-        items = parsed.get("findings", [])
-        for item in items:
-            findings.append(
-                Finding(
-                    id=str(uuid.uuid4()),
-                    agent=agent_name,
-                    description=item.get("description", ""),
-                    severity=item.get("severity", "medium"),
-                    line_ref=item.get("line_ref", "unknown"),
-                    category=item.get("category", "other"),
-                    confidence=float(item.get("confidence", 0.8))
-                )
-            )
-    except Exception as e:
-        logger.error("[%s] Failed to parse findings: %s", agent_name, e)
-    return findings
+        confidence = float(item.get("confidence", 0.8))
+    except (TypeError, ValueError):
+        confidence = CONFIDENCE_WORDS.get(str(item.get("confidence")).lower(), 0.8)
+
+    return Finding(
+        id=str(uuid.uuid4()),
+        agent=agent if agent in AGENTS else "quality",
+        description=str(item["description"]),
+        severity=severity if severity in SEVERITIES else "medium",
+        line_ref=str(item.get("line_ref", "unknown")),
+        category=str(item.get("category", "other")),
+        confidence=confidence,
+    )
 
 
-def agent_bug_node(state: ReviewState) -> dict:
-    logger.info("[agent_bug] Scanning for logic errors...")
-    
-    prompt = f"""
-You are the Bug Specialist Code Reviewer.
-Analyze this git diff for logical errors, edge cases, and race conditions.
-Only report actual bugs, not style issues.
+def _normalize_code(code: str) -> str:
+    """Strip indentation and blank lines so quoting differences don't matter."""
+    return "\n".join(line.strip() for line in code.splitlines() if line.strip())
 
-Diff:
+
+def _reviewed_source(state: ReviewState) -> str:
+    """Everything the model was shown, normalized: the code plus any fetched files."""
+    code = state["git_diff"]
+    if re.search(r"^(diff --git|@@ )", code, re.MULTILINE):
+        # Drop the +/-/space markers so quoted lines from a diff can match
+        code = "\n".join(
+            line[1:] if line[:1] in "+- " and not line.startswith(("+++", "---")) else line
+            for line in code.splitlines()
+        )
+    return _normalize_code("\n".join([code, *state.get("context_files", {}).values()]))
+
+
+def _build_prompt(state: ReviewState) -> str:
+    context = ""
+    if state.get("context_files"):
+        joined = "\n\n".join(f"--- {name} ---\n{body}" for name, body in state["context_files"].items())
+        context = f"\nExtra files for context (review only the diff, use these to understand it):\n```\n{joined}\n```\n"
+
+    return f"""
+You are a senior code reviewer. Review the code below through five lenses:
+
+- "bug": logic errors, edge cases, race conditions. Only real bugs, not style.
+- "security": OWASP top 10, leaked secrets, XSS, SQL injection, unsafe input.
+- "performance": inefficient loops, N+1 queries, memory leaks, high Big-O.
+- "architecture": SOLID violations, tight coupling, bad design patterns.
+- "quality": bad naming, duplication, code smells, poor maintainability.
+
+Report each issue once, under the lens that fits it best. If the code is clean, return an empty findings list.
+
+Code:
 ```
 {state['git_diff']}
 ```
-
-Return a JSON object: {{"findings": [ {{"description": "...", "severity": "high", "line_ref": "file.py:L10", "category": "logic_error", "confidence": 0.9}} ]}}
+{context}
+Return ONLY a JSON object in this shape:
+{{
+  "findings": [
+    {{
+      "agent": "bug | security | performance | architecture | quality",
+      "description": "...",
+      "severity": "critical | high | medium | low",
+      "line_ref": "file.py:L10",
+      "category": "logic_error | security | performance | architecture | quality",
+      "confidence": 0.9,
+      "fix": {{"original_code": "exact lines from the code", "suggested_code": "replacement lines"}}
+    }}
+  ],
+  "explanation": "short summary of the overall review",
+  "refactoring": ["tip 1", "tip 2", "tip 3"],
+  "unit_tests": "unit tests covering the edge cases you found"
+}}
+Include "fix" only for critical and high findings. "original_code" must be copied exactly
+from the code above; a fix whose original_code does not appear in the code is discarded.
 """
-    raw = generate_text(prompt)
-    findings = _parse_agent_response("bug", raw)
-    # Convert Finding objects to dicts so they can be serialized easily in state
-    findings_dicts = [vars(f) for f in findings]
-    
+
+
+def _failure(e: Exception) -> tuple[bool, float, str]:
+    """Classify an error as (retryable, seconds to wait first, message for the user)."""
+    if isinstance(e, httpx.TimeoutException):
+        return True, 0, f"the model did not answer within {LLM_TIMEOUT_S} s"
+    if isinstance(e, httpx.HTTPStatusError):
+        code = e.response.status_code
+        if code == 429:
+            try:
+                wait = float(e.response.headers.get("retry-after", RATE_LIMIT_WAIT_S))
+            except ValueError:
+                wait = RATE_LIMIT_WAIT_S
+            return True, min(wait, MAX_RATE_LIMIT_WAIT_S), "the model provider is rate limiting requests (429)"
+        if code >= 500:
+            return True, 2, f"the model provider returned an error ({code})"
+        return False, 0, f"the model provider rejected the request ({code}); check the API key and model name"
+    if isinstance(e, httpx.TransportError):
+        return True, 2, "could not reach the model provider"
+    if isinstance(e, (ValueError, json.JSONDecodeError)):
+        return True, 0, "the model returned an unusable reply (invalid JSON or no findings list)"
+    # OpenRouter reports some failures, like rate limits, inside a 200 response
+    return True, 2, str(e)
+
+
+def combined_review_node(state: ReviewState, config: Optional[RunnableConfig] = None) -> dict:
+    logger.info("[combined_review] Reviewing with all five lenses in one call...")
+    prompt = _build_prompt(state)
+    # Set by the SSE route when the browser disconnects; absent for the CLI and /run
+    cancel = ((config or {}).get("configurable") or {}).get("cancel")
+
+    parsed = None
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            if cancel is not None:
+                raw = generate_text_cancellable(prompt, cancel, timeout=LLM_TIMEOUT_S)
+            else:
+                raw = generate_text(prompt, timeout=LLM_TIMEOUT_S)
+            parsed, complete = _extract_review(raw or "")
+            break
+        except LLMCancelled:
+            raise
+        except Exception as e:
+            retryable, wait, reason = _failure(e)
+            logger.warning("[combined_review] attempt %d/%d failed: %s (%s)", attempt, MAX_ATTEMPTS, reason, e)
+            if not retryable or attempt == MAX_ATTEMPTS:
+                # Fail loudly: an empty result would show up as a clean score of 100.
+                hint = " Please try again." if retryable else ""
+                raise RuntimeError(f"Review failed: {reason}.{hint}") from e
+            # Wake up early if the user leaves during the back-off
+            if cancel is not None and cancel.wait(wait):
+                raise LLMCancelled()
+            if cancel is None:
+                time.sleep(wait)
+
+    source = _reviewed_source(state)
+    findings, fixes, dropped, made_up_fixes = [], [], 0, 0
+    for item in parsed["findings"]:
+        finding = _to_finding(item)
+        if finding is None:
+            dropped += 1
+            continue
+        findings.append(vars(finding))
+
+        fix = item.get("fix")
+        if isinstance(fix, dict) and fix.get("suggested_code"):
+            original = _normalize_code(str(fix.get("original_code", "")))
+            if not original or original not in source or original == _normalize_code(str(fix["suggested_code"])):
+                # The quoted code isn't in what was reviewed, so the patch can't be applied
+                made_up_fixes += 1
+                continue
+            fixes.append({
+                "finding_id": finding.id,
+                "file_path": finding.line_ref.split(":")[0],
+                "original_code": fix.get("original_code", ""),
+                "suggested_code": fix["suggested_code"],
+            })
+
+    if dropped:
+        logger.warning("[combined_review] dropped %d unusable finding(s)", dropped)
+    if made_up_fixes:
+        logger.warning("[combined_review] dropped %d fix(es) that quote code not in the input or change nothing", made_up_fixes)
+
+    explanation = str(parsed.get("explanation", ""))
+    if not complete:
+        logger.warning("[combined_review] reply was cut off; kept %d complete finding(s)", len(findings))
+        explanation = ("The model's reply was cut off, so some findings may be missing. " + explanation).strip()
+
+    refactoring = parsed.get("refactoring", [])
+    tests = parsed.get("unit_tests", "")
     return {
-        "raw_findings": state.get("raw_findings", []) + findings_dicts,
-        "status": "agent_bug_complete"
-    }
-
-
-def agent_security_node(state: ReviewState) -> dict:
-    logger.info("[agent_security] Scanning for security vulnerabilities...")
-    
-    prompt = f"""
-You are the Security Specialist Code Reviewer.
-Analyze this git diff for vulnerabilities (OWASP top 10, secrets leaks, XSS, SQLi).
-
-Diff:
-```
-{state['git_diff']}
-```
-
-Return a JSON object: {{"findings": [ {{"description": "...", "severity": "critical", "line_ref": "file.py:L10", "category": "security", "confidence": 0.9}} ]}}
-"""
-    raw = generate_text(prompt)
-    findings = _parse_agent_response("security", raw)
-    findings_dicts = [vars(f) for f in findings]
-    
-    return {
-        "raw_findings": state.get("raw_findings", []) + findings_dicts,
-        "status": "agent_security_complete"
-    }
-
-
-def agent_performance_node(state: ReviewState) -> dict:
-    logger.info("[agent_performance] Scanning for performance issues...")
-    
-    prompt = f"""
-You are the Performance Specialist Code Reviewer.
-Analyze this git diff for inefficient loops, N+1 queries, memory leaks, and high Big-O complexity.
-
-Diff:
-```
-{state['git_diff']}
-```
-
-Return a JSON object: {{"findings": [ {{"description": "...", "severity": "medium", "line_ref": "file.py:L10", "category": "performance", "confidence": 0.9}} ]}}
-"""
-    raw = generate_text(prompt)
-    findings = _parse_agent_response("performance", raw)
-    findings_dicts = [vars(f) for f in findings]
-    
-    return {
-        "raw_findings": state.get("raw_findings", []) + findings_dicts,
-        "status": "agent_performance_complete"
-    }
-
-
-def agent_architecture_node(state: ReviewState) -> dict:
-    logger.info("[agent_architecture] Scanning for architectural issues...")
-    
-    prompt = f"""
-You are the Architecture Specialist Code Reviewer.
-Analyze this git diff for violations of SOLID principles, tight coupling, and bad design patterns.
-
-Diff:
-```
-{state['git_diff']}
-```
-
-Return a JSON object: {{"findings": [ {{"description": "...", "severity": "low", "line_ref": "file.py:L10", "category": "architecture", "confidence": 0.8}} ]}}
-"""
-    raw = generate_text(prompt)
-    findings = _parse_agent_response("architecture", raw)
-    findings_dicts = [vars(f) for f in findings]
-    
-    return {
-        "raw_findings": state.get("raw_findings", []) + findings_dicts,
-        "status": "agent_architecture_complete"
-    }
-
-
-def agent_quality_node(state: ReviewState) -> dict:
-    logger.info("[agent_quality] Scanning for code quality issues...")
-    
-    prompt = f"""
-You are the Quality Specialist Code Reviewer.
-Analyze this git diff for bad naming conventions, code duplication, and poor maintainability (code smells).
-
-Diff:
-```
-{state['git_diff']}
-```
-
-Return a JSON object: {{"findings": [ {{"description": "...", "severity": "low", "line_ref": "file.py:L10", "category": "quality", "confidence": 0.9}} ]}}
-"""
-    raw = generate_text(prompt)
-    findings = _parse_agent_response("quality", raw)
-    findings_dicts = [vars(f) for f in findings]
-    
-    return {
-        "raw_findings": state.get("raw_findings", []) + findings_dicts,
-        "status": "agent_quality_complete"
+        "raw_findings": findings,
+        "generated_fixes": fixes,
+        "explanation": explanation,
+        "refactoring": [str(t) for t in refactoring] if isinstance(refactoring, list) else [],
+        "generated_tests": tests if isinstance(tests, str) else "",
+        "status": "review_complete",
     }

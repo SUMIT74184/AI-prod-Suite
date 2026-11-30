@@ -94,7 +94,7 @@ function CodeReviewerContent() {
                   explanation: parsed.explanation || '',
                   refactoring: parsed.refactoring || [],
                   unitTests: parsed.generated_tests || parsed.unit_tests || '',
-                  healthScore: parsed.health_score || parsed.healthScore || 100,
+                  healthScore: parsed.health_score ?? parsed.healthScore ?? 100,
                   severityBreakdown: calculateTotalSeverity(parsed.findings || parsed.deduplicated_findings || parsed.raw_findings || [])
                 })
                 setIsStreaming(false)
@@ -139,8 +139,22 @@ function CodeReviewerContent() {
       const newSessionId = crypto.randomUUID();
       router.push(`/modules/code-reviewer?sessionId=${newSessionId}`);
       
-      const encodedCode = encodeURIComponent(code);
-      const eventSource = new EventSource(`/api/py/code-review/stream?code=${encodedCode}&session_id=${newSessionId}&module=code-reviewer`);
+      // Send the code in a POST body: in the URL it gets ~3x longer and proxies reject long URLs
+      const jobRes = await fetch('/api/py/code-review/jobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, session_id: newSessionId, module: 'code-reviewer' }),
+      });
+      if (!jobRes.ok) {
+        const err = await jobRes.json().catch(() => null);
+        alert(err?.detail || `Could not start the review (HTTP ${jobRes.status}).`);
+        setReviewResult(null);
+        setCurrentStep('');
+        setIsStreaming(false);
+        return;
+      }
+      const { job_id } = await jobRes.json();
+      const eventSource = new EventSource(`/api/py/code-review/jobs/${job_id}/stream`);
 
       eventSource.onmessage = (event) => {
         try {
@@ -151,22 +165,18 @@ function CodeReviewerContent() {
             alert(`Review pipeline error: ${data.message}`);
             eventSource.close();
             setIsStreaming(false);
+            setReviewResult(null);
+            setCurrentStep('');
             return;
           }
 
           // Map completed nodes to the NEXT node that is currently running
           const nextStepMap: Record<string, string> = {
-            'context_builder': 'agent_bug',
-            'agent_bug': 'agent_security',
-            'agent_security': 'agent_performance',
-            'agent_performance': 'agent_architecture',
-            'agent_architecture': 'agent_quality',
-            'agent_quality': 'validate_findings',
+            'context_builder': 'combined_review',
+            'combined_review': 'validate_findings',
             'validate_findings': 'deduplicate_findings',
             'deduplicate_findings': 'aggregate_report',
-            'aggregate_report': 'generate_fixes',
-            'generate_fixes': 'generate_tests',
-            'generate_tests': 'finalize_review'
+            'aggregate_report': 'finalize_review'
           };
 
           const currentlyRunningStep = nextStepMap[data.status] || data.status;
@@ -184,7 +194,7 @@ function CodeReviewerContent() {
                explanation: data.data.explanation || '',
                refactoring: data.data.refactoring || [],
                unitTests: data.data.generated_tests || '',
-               healthScore: data.data.health_score || 100,
+               healthScore: data.data.health_score ?? 100,
                severityBreakdown: calculateTotalSeverity(data.data.findings || [])
             });
             eventSource.close();
@@ -218,7 +228,7 @@ function CodeReviewerContent() {
                    next.unitTests = data.data.generated_tests;
                 }
                 
-                next.healthScore = data.data.health_score || next.healthScore;
+                next.healthScore = data.data.health_score ?? next.healthScore;
                 next.severityBreakdown = calculateTotalSeverity(next.findings);
                 
                 return next;
@@ -233,12 +243,16 @@ function CodeReviewerContent() {
         console.error("EventSource failed:", err);
         eventSource.close();
         setIsStreaming(false);
+        setReviewResult(null);
+        setCurrentStep('');
         alert('Connection to review pipeline lost.');
       };
 
     } catch (error) {
       console.error('Review failed:', error)
       alert('Failed to start review. Is the Python backend running?')
+      setReviewResult(null)
+      setCurrentStep('')
       setIsStreaming(false)
     }
   }
@@ -477,7 +491,7 @@ function CodeReviewerContent() {
                 Five specialists. <span className="lab-serif text-gray-400">One verdict.</span>
               </h2>
               <p className="mb-5 text-[13px] text-gray-500">
-                {isStreaming ? 'Each agent streams its findings as it finishes.' : 'Your code passes through every lens below, then a validation layer.'}
+                {isStreaming ? 'All five lenses run together in one pass.' : 'Your code passes through every lens below in one pass, then a validation layer.'}
               </p>
 
               <div className="space-y-1.5">
@@ -676,26 +690,21 @@ type AgentState = 'idle' | 'queued' | 'running' | 'done'
 // Mirrors backend/app/code_review_agent/graph.py node order
 const PIPELINE = [
   { id: 'context_builder', label: 'context' },
-  { id: 'agent_bug', label: 'bug' },
-  { id: 'agent_security', label: 'security' },
-  { id: 'agent_performance', label: 'perf' },
-  { id: 'agent_architecture', label: 'arch' },
-  { id: 'agent_quality', label: 'quality' },
+  { id: 'combined_review', label: 'review' },
   { id: 'validate_findings', label: 'validate' },
   { id: 'deduplicate_findings', label: 'dedupe' },
   { id: 'aggregate_report', label: 'aggregate' },
-  { id: 'generate_fixes', label: 'fixes' },
-  { id: 'generate_tests', label: 'tests' },
   { id: 'finalize_review', label: 'finalize' },
 ]
-const POST_STAGES = PIPELINE.slice(6)
+const POST_STAGES = PIPELINE.slice(2)
 
+// All five lenses run inside the single combined_review LLM call
 const AGENTS = [
-  { id: 'bug', node: 'agent_bug', short: 'Bugs', icon: Bug, lens: 'Logic errors, null refs, off-by-ones, edge cases' },
-  { id: 'security', node: 'agent_security', short: 'Security', icon: ShieldAlert, lens: 'Injection, secrets, auth gaps, unsafe input' },
-  { id: 'performance', node: 'agent_performance', short: 'Perf', icon: Gauge, lens: 'N+1 queries, hot loops, needless allocations' },
-  { id: 'architecture', node: 'agent_architecture', short: 'Arch', icon: Boxes, lens: 'Coupling, layering, responsibilities' },
-  { id: 'quality', node: 'agent_quality', short: 'Quality', icon: Sparkles, lens: 'Naming, readability, dead code, style' },
+  { id: 'bug', node: 'combined_review', short: 'Bugs', icon: Bug, lens: 'Logic errors, null refs, off-by-ones, edge cases' },
+  { id: 'security', node: 'combined_review', short: 'Security', icon: ShieldAlert, lens: 'Injection, secrets, auth gaps, unsafe input' },
+  { id: 'performance', node: 'combined_review', short: 'Perf', icon: Gauge, lens: 'N+1 queries, hot loops, needless allocations' },
+  { id: 'architecture', node: 'combined_review', short: 'Arch', icon: Boxes, lens: 'Coupling, layering, responsibilities' },
+  { id: 'quality', node: 'combined_review', short: 'Quality', icon: Sparkles, lens: 'Naming, readability, dead code, style' },
 ]
 
 const SAMPLE_CODE = `async def get_user(db, user_id: str):

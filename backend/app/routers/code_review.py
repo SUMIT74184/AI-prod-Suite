@@ -8,20 +8,34 @@ Endpoints:
         Body:    { "code": "..." }
         Returns: Full review result (blocking)
 
-    GET  /api/py/code-review/stream?code=...
+    POST /api/py/code-review/jobs
+        Body:    { "code": "...", "session_id": "...", "user_id": "...", "module": "..." }
+        Returns: { "job_id": "..." }
+
+    GET  /api/py/code-review/jobs/{job_id}/stream
         Returns: Server-Sent Events (SSE) stream
         Each event: data: {"status": "...", "message": "...", "data": {...}}
 
-The SSE endpoint allows the frontend to display real-time progress:
-each node completion (parse, bugs, security, complexity, synthesis,
-tests, finalize) is pushed to the browser as it happens.
+    POST /api/py/code-review/repo-jobs
+        Body:    { "url": "...", "token": "...", "session_id": "...", ... }
+        Returns: { "job_id": "..." }
+
+    GET  /api/py/code-review/repo-jobs/{job_id}/stream
+        Clones the repo and streams the review the same way.
+
+The code travels in the POST body, not the URL: URL encoding makes code about
+3x longer, and servers and proxies cap URL length, so medium pastes failed.
+The SSE stream then shows real-time progress as each graph node finishes.
 """
 
 import json
+import time
+import uuid
 import logging
+import threading
 from typing import Optional, List
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
@@ -39,6 +53,58 @@ router = APIRouter(prefix="/api/py/code-review", tags=["Code Review Agent"])
 
 class CodeReviewRequest(BaseModel):
     code: str
+
+
+class ReviewJobRequest(BaseModel):
+    code: str
+    session_id: Optional[str] = None
+    user_id: str = "demo-user"
+    module: str = "code-reviewer"
+
+
+class RepoJobRequest(BaseModel):
+    url: str
+    token: Optional[str] = None   # in the body, never the URL, so it stays out of logs and history
+    session_id: Optional[str] = None
+    user_id: str = "demo-user"
+    module: str = "code-reviewer"
+
+
+# Jobs waiting for their stream to open. In memory, so this needs a single
+# worker process (same as the CLI session store).
+MAX_SNIPPET_BYTES = 150_000   # same budget as a repo review prompt
+JOB_TTL_S = 300
+_pending_jobs: dict[str, tuple[float, BaseModel]] = {}
+_jobs_lock = threading.Lock()
+
+
+def _store_job(req: BaseModel) -> str:
+    job_id = str(uuid.uuid4())
+    now = time.time()
+    with _jobs_lock:
+        # Drop jobs whose stream was never opened
+        for stale in [j for j, (t, _) in _pending_jobs.items() if now - t > JOB_TTL_S]:
+            del _pending_jobs[stale]
+        _pending_jobs[job_id] = (now, req)
+    return job_id
+
+
+def _take_job(job_id: str, kind: type):
+    """Remove and return a job of the given type, or None if missing, expired or the wrong kind."""
+    with _jobs_lock:
+        entry = _pending_jobs.get(job_id)
+        if entry is None or not isinstance(entry[1], kind):
+            return None
+        del _pending_jobs[job_id]
+    created, req = entry
+    return req if time.time() - created <= JOB_TTL_S else None
+
+
+def _job_not_found() -> StreamingResponse:
+    # Send the reason as an SSE event; a plain 404 reaches EventSource as an unexplained error
+    def event():
+        yield f"data: {json.dumps({'status': 'error', 'message': 'Review job not found or expired. Please start the review again.', 'data': {}})}\n\n"
+    return StreamingResponse(event(), media_type="text/event-stream")
 
 
 class BugItem(BaseModel):
@@ -112,30 +178,42 @@ def run_code_review(request: CodeReviewRequest) -> CodeReviewResponse:
 # Endpoint 2: SSE streaming
 # ---------------------------------------------------------------------------
 
-@router.get("/stream")
-def stream_code_review(
-    code: str,
-    session_id: Optional[str] = Query(None),
-    user_id: str = Query("demo-user"),
-    module: str = Query("code-reviewer")
-) -> StreamingResponse:
-    """
-    Run the Code Review Agent and stream progress updates via SSE.
+@router.post("/jobs")
+def create_review_job(req: ReviewJobRequest) -> dict:
+    """Store the snippet and return a job id; the browser then opens the stream for it."""
+    if not req.code.strip():
+        raise HTTPException(status_code=400, detail="Please enter code to review.")
+    size = len(req.code.encode("utf-8"))
+    if size > MAX_SNIPPET_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Code is {size // 1000} KB; the limit is {MAX_SNIPPET_BYTES // 1000} KB. Review a smaller part.",
+        )
 
-    The frontend connects using EventSource or fetch with streaming.
-    Each node completion emits one SSE event with partial results.
+    job_id = _store_job(req)
+    logger.info("Created code review job %s (%d bytes)", job_id, size)
+    return {"job_id": job_id}
+
+
+@router.get("/jobs/{job_id}/stream")
+def stream_code_review(job_id: str, request: Request) -> StreamingResponse:
+    """
+    Run the Code Review Agent for a job created by POST /jobs and stream
+    progress updates via SSE. Each job can be streamed once.
 
     Node sequence:
-        parse_code → detect_bugs → check_security → analyze_complexity
-        → synthesize_report → generate_tests → finalize_review → complete
+        context_builder → combined_review → validate_findings
+        → deduplicate_findings → aggregate_report → finalize_review → complete
 
     The final "complete" event includes the full review result so the
     frontend does NOT need a second /run call.
-
-    Query parameter:
-        code: The source code to review (URL-encoded string)
     """
-    logger.info("SSE stream requested for code review (%d chars)", len(code))
+    req = _take_job(job_id, ReviewJobRequest)
+    if req is None:
+        return _job_not_found()
+
+    code, session_id, user_id, module = req.code, req.session_id, req.user_id, req.module
+    logger.info("SSE stream opened for code review job %s (%d chars)", job_id, len(code))
 
     async def event_generator():
         import json
@@ -145,11 +223,14 @@ def stream_code_review(
         import time
 
         q = Queue()
+        # Set when the stream ends for any reason (including a closed tab) so the
+        # worker stops calling the LLM for a review nobody will see.
+        cancel = threading.Event()
 
         def worker():
             try:
                 final_result_data = {}
-                for update in stream_review(code, repo_name="web-ui-snippet"):
+                for update in stream_review(code, repo_name="web-ui-snippet", cancel=cancel):
                     if update.get("status") == "complete" and "data" in update:
                         final_result_data = update["data"]
                     json_str = json.dumps(update)
@@ -181,19 +262,26 @@ def stream_code_review(
         threading.Thread(target=worker, daemon=True).start()
 
         last_ping = time.time()
-        while True:
-            try:
-                item = q.get_nowait()
-                if item is None:
-                    break
-                yield item
-                last_ping = time.time()
-            except Empty:
-                await asyncio.sleep(0.5)
-                if time.time() - last_ping > 15:
-                    ping_event = json.dumps({"status": "ping", "message": "Analyzing code... Please hold on."})
-                    yield f"data: {ping_event}\n\n"
+        try:
+            while True:
+                try:
+                    item = q.get_nowait()
+                    if item is None:
+                        break
+                    yield item
                     last_ping = time.time()
+                except Empty:
+                    await asyncio.sleep(0.5)
+                    if await request.is_disconnected():
+                        break
+                    if time.time() - last_ping > 15:
+                        ping_event = json.dumps({"status": "ping", "message": "Analyzing code... Please hold on."})
+                        yield f"data: {ping_event}\n\n"
+                        last_ping = time.time()
+        finally:
+            # Runs on normal completion, on a detected disconnect, and when the
+            # server cancels this generator because the client went away.
+            cancel.set()
 
     return StreamingResponse(
         event_generator(),
@@ -209,18 +297,28 @@ def stream_code_review(
 # Endpoint 3: SSE streaming for Repositories (GitHub / GitLab)
 # ---------------------------------------------------------------------------
 
-@router.get("/stream/repo")
-def stream_repo_review(
-    url: str = Query(..., description="The GitHub/GitLab repository URL"),
-    token: Optional[str] = Query(None, description="Optional PAT for private repos"),
-    session_id: Optional[str] = Query(None),
-    user_id: str = Query("demo-user"),
-    module: str = Query("code-reviewer")
-) -> StreamingResponse:
+@router.post("/repo-jobs")
+def create_repo_review_job(req: RepoJobRequest) -> dict:
+    """Store the repo URL and access token; the browser then opens the stream for the job id."""
+    if not req.url.strip():
+        raise HTTPException(status_code=400, detail="Please choose a repository to review.")
+    job_id = _store_job(req)
+    logger.info("Created repo review job %s for %s", job_id, req.url)
+    return {"job_id": job_id}
+
+
+@router.get("/repo-jobs/{job_id}/stream")
+def stream_repo_review(job_id: str, request: Request) -> StreamingResponse:
     """
-    Clones a repository, extracts source files, and streams the review progress.
+    Clones the repository for a job created by POST /repo-jobs, extracts source
+    files, and streams the review progress. Each job can be streamed once.
     """
-    logger.info("SSE stream requested for repository: %s", url)
+    req = _take_job(job_id, RepoJobRequest)
+    if req is None:
+        return _job_not_found()
+
+    url, token, session_id, user_id, module = req.url, req.token, req.session_id, req.user_id, req.module
+    logger.info("SSE stream opened for repo review job %s: %s", job_id, url)
 
     async def event_generator():
         import json
@@ -230,26 +328,46 @@ def stream_repo_review(
         import time
 
         q = Queue()
+        # Set when the stream ends for any reason (including a closed tab) so the
+        # worker stops calling the LLM for a review nobody will see.
+        cancel = threading.Event()
 
         def worker():
             try:
                 q.put(f"data: {json.dumps({'status': 'cloning', 'message': f'Cloning repository {url}...', 'data': {}})}\n\n")
-                from app.services.git_fetcher import GitFetcher
-                extracted_files = GitFetcher.clone_and_extract(url, token)
+                from app.services.git_fetcher import GitFetcher, CloneCancelled
+                try:
+                    extracted_files, skipped = GitFetcher.clone_and_extract(url, token, cancel=cancel)
+                except CloneCancelled:
+                    logger.info("Repo review for %s cancelled during clone: client disconnected", url)
+                    q.put(None)
+                    return
+                if cancel.is_set():
+                    logger.info("Repo review for %s cancelled after clone: client disconnected", url)
+                    q.put(None)
+                    return
                 
                 if not extracted_files:
                     q.put(f"data: {json.dumps({'status': 'error', 'message': 'No supported source code files found in repository.', 'data': {}})}\n\n")
                     q.put(None)
                     return
                     
-                q.put(f"data: {json.dumps({'status': 'preparing', 'message': f'Extracted {len(extracted_files)} files. Preparing for analysis...', 'data': {'file_count': len(extracted_files)}})}\n\n")
+                skip_labels = {
+                    "generated": "generated",
+                    "too_large": "over 50 KB",
+                    "over_total_limit": "over the total size limit",
+                    "over_file_count": "over the 20-file limit",
+                }
+                skip_note = ", ".join(f"{n} {skip_labels[k]}" for k, n in skipped.items() if n)
+                prep_message = f"Extracted {len(extracted_files)} files" + (f" (skipped {skip_note})" if skip_note else "") + ". Preparing for analysis..."
+                q.put(f"data: {json.dumps({'status': 'preparing', 'message': prep_message, 'data': {'file_count': len(extracted_files), 'skipped': skipped}})}\n\n")
                 
                 code_context = f"# Repository Scan: {url}\n\n"
                 for file in extracted_files:
                     code_context += f"--- FILE: {file['filepath']} ---\n{file['content']}\n\n"
                     
                 final_result_data = {}
-                for update in stream_review(code_context, repo_name=url):
+                for update in stream_review(code_context, repo_name=url, cancel=cancel):
                     if update.get("status") == "complete" and "data" in update:
                         final_result_data = update["data"]
                     q.put(f"data: {json.dumps(update)}\n\n")
@@ -275,20 +393,27 @@ def stream_repo_review(
         threading.Thread(target=worker, daemon=True).start()
 
         last_ping = time.time()
-        while True:
-            try:
-                item = q.get_nowait()
-                if item is None:
-                    break
-                yield item
-                last_ping = time.time()
-            except Empty:
-                await asyncio.sleep(0.5)
-                if time.time() - last_ping > 15:
-                    # Send a JSON ping event to keep connection alive and inform the user
-                    ping_event = json.dumps({"status": "ping", "message": "Still analyzing massive codebase... Please hold on."})
-                    yield f"data: {ping_event}\n\n"
+        try:
+            while True:
+                try:
+                    item = q.get_nowait()
+                    if item is None:
+                        break
+                    yield item
                     last_ping = time.time()
+                except Empty:
+                    await asyncio.sleep(0.5)
+                    if await request.is_disconnected():
+                        break
+                    if time.time() - last_ping > 15:
+                        # Send a JSON ping event to keep connection alive and inform the user
+                        ping_event = json.dumps({"status": "ping", "message": "Still analyzing massive codebase... Please hold on."})
+                        yield f"data: {ping_event}\n\n"
+                        last_ping = time.time()
+        finally:
+            # Runs on normal completion, on a detected disconnect, and when the
+            # server cancels this generator because the client went away.
+            cancel.set()
 
     return StreamingResponse(
         event_generator(),

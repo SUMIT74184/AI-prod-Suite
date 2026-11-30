@@ -10,7 +10,7 @@ from typing import Optional, Dict, Any, List
 from fastapi import APIRouter, HTTPException, BackgroundTasks
 from pydantic import BaseModel
 
-from app.code_review_agent.runner import run_review, stream_review, handle_tool_response
+from app.code_review_agent.runner import start_cli_review, handle_tool_response
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/review", tags=["Review Orchestrator"])
@@ -35,67 +35,49 @@ class ToolResponseRequest(BaseModel):
 # Endpoints
 # ---------------------------------------------------------------------------
 
+def _review_response(session_id: str, state: dict) -> dict:
+    """Shape a session's state for the CLI: tool calls to run, or the finished review."""
+    if state.get("error"):
+        # Don't report a failed run as a clean review
+        raise HTTPException(status_code=502, detail=state["error"])
+    if state.get("pending_tool_calls"):
+        return {
+            "status": "pending_tools",
+            "session_id": session_id,
+            "tool_calls": state["pending_tool_calls"],
+        }
+    return {
+        "status": "complete",
+        "session_id": session_id,
+        "findings": state.get("deduplicated_findings", []),
+        "fixes": state.get("generated_fixes", []),
+        "health_score": state.get("health_score", 100),
+    }
+
+
 @router.post("/cli")
-def start_cli_review(req: CLIReviewRequest):
+def start_cli_review_endpoint(req: CLIReviewRequest):
     """
-    Start a review job from the CLI.
-    If the graph halts to request a tool call (e.g. read_file), 
-    this returns 202 Accepted with pending tool calls.
+    Start a review job from the CLI. Each call gets its own session id.
+    If the agent needs files, the response has status "pending_tools" and the
+    tool calls to run; send the results to /tool_result with the session id.
     """
     logger.info("Starting CLI review for repo: %s", req.repo_name)
-    try:
-        # We start the review. 
-        # In a real stateful implementation, we'd use LangGraph's checkpointer
-        # with a thread_id, but here we simulate the interface.
-        session_id = "mock-session-id" # In production, generate UUID
-        
-        # run_review is a wrapper that will halt if tools are needed
-        state = run_review(req.git_diff, req.repo_name)
-        
-        if state.get("pending_tool_calls"):
-            return {
-                "status": "pending_tools",
-                "session_id": session_id,
-                "tool_calls": state["pending_tool_calls"]
-            }
-        
-        return {
-            "status": "complete",
-            "findings": state.get("deduplicated_findings", []),
-            "fixes": state.get("generated_fixes", []),
-            "health_score": state.get("health_score", 100)
-        }
-    except Exception as e:
-        logger.error("CLI review failed: %s", e)
-        raise HTTPException(status_code=500, detail=str(e))
+    session_id, state = start_cli_review(req.git_diff, req.repo_name)
+    return _review_response(session_id, state)
 
 
 @router.post("/tool_result")
 def submit_tool_result(req: ToolResponseRequest):
     """
     Submit the results of tools executed securely on the CLI's local machine.
-    This resumes the LangGraph pipeline.
+    The paused review carries on from where it stopped.
     """
     logger.info("Received tool results for session: %s", req.session_id)
+    tool_results_dict = {tr.tool_call_id: tr.result for tr in req.results}
     try:
-        # Resume the graph with the tool results
-        # format: { "tool_id_1": "result text" }
-        tool_results_dict = {tr.tool_call_id: tr.result for tr in req.results}
         state = handle_tool_response(req.session_id, tool_results_dict)
-        
-        if state.get("pending_tool_calls"):
-            return {
-                "status": "pending_tools",
-                "session_id": req.session_id,
-                "tool_calls": state["pending_tool_calls"]
-            }
-            
-        return {
-            "status": "complete",
-            "findings": state.get("deduplicated_findings", []),
-            "fixes": state.get("generated_fixes", []),
-            "health_score": state.get("health_score", 100)
-        }
-    except Exception as e:
-        logger.error("Tool result submission failed: %s", e)
-        raise HTTPException(status_code=500, detail=str(e))
+    except ValueError as e:
+        status = 409 if "already being resumed" in str(e) or "not waiting" in str(e) else 404
+        raise HTTPException(status_code=status, detail=str(e))
+    return _review_response(req.session_id, state)

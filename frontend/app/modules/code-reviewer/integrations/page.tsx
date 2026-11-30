@@ -14,6 +14,15 @@ import { cn } from '@/lib/utils'
 import { ModuleHeader, EmptyState, MonoLabel, ui } from '@/components/workspace/kit'
 import { PipelineTracker, HealthGauge, SeverityStrip, KpiTile, SegmentTabs, FindingCard, ReportSection, ReportPlaceholder } from '@/components/workspace/review-report'
 
+// The backend returns one findings list. Security findings get their own tab;
+// bug, performance, architecture and quality findings share the Bugs tab.
+function splitFindings(findings: any[]) {
+  return {
+    bugs: findings.filter(f => f.agent !== 'security'),
+    security: findings.filter(f => f.agent === 'security'),
+  }
+}
+
 interface ReviewResult {
   bugs: any[]
   security: any[]
@@ -55,16 +64,16 @@ function GitIntegrationsContent() {
               if (asstMsg) {
                 const parsed = JSON.parse(asstMsg.content)
                 setReviewResult({
-                  bugs: parsed.findings?.filter((f: any) => f.agent === 'bug') || parsed.bugs || [],
-                  security: parsed.findings?.filter((f: any) => f.agent === 'security') || parsed.security || [],
+                  bugs: parsed.findings ? splitFindings(parsed.findings).bugs : parsed.bugs || [],
+                  security: parsed.findings ? splitFindings(parsed.findings).security : parsed.security || [],
                   explanation: parsed.explanation || '',
                   complexity: parsed.complexity || '',
                   refactoring: parsed.refactoring || [],
                   unitTests: parsed.generated_tests || parsed.unit_tests || '',
-                  healthScore: parsed.health_score || parsed.healthScore || 100,
+                  healthScore: parsed.health_score ?? parsed.healthScore ?? 100,
                   severityBreakdown: calculateTotalSeverity(
-                     parsed.findings?.filter((f: any) => f.agent === 'bug') || parsed.bugs, 
-                     parsed.findings?.filter((f: any) => f.agent === 'security') || parsed.security
+                     parsed.findings ? splitFindings(parsed.findings).bugs : parsed.bugs,
+                     parsed.findings ? splitFindings(parsed.findings).security : parsed.security
                   )
                 })
                 setIsStreaming(false)
@@ -119,9 +128,27 @@ function GitIntegrationsContent() {
       const newSessionId = crypto.randomUUID();
       router.push(`/modules/code-reviewer/integrations?sessionId=${newSessionId}`);
       
-      const encodedUrl = encodeURIComponent(selectedRepo.html_url);
-      const encodedToken = githubToken ? `&token=${encodeURIComponent(githubToken)}` : '';
-      const eventSource = new EventSource(`/api/py/code-review/stream/repo?url=${encodedUrl}${encodedToken}&session_id=${newSessionId}&module=code-reviewer`);
+      // The access token goes in a POST body: in a URL it ends up in server, proxy and browser history logs
+      const jobRes = await fetch('/api/py/code-review/repo-jobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url: selectedRepo.html_url,
+          token: githubToken || null,
+          session_id: newSessionId,
+          module: 'code-reviewer',
+        }),
+      });
+      if (!jobRes.ok) {
+        const err = await jobRes.json().catch(() => null);
+        alert(err?.detail || `Could not start the review (HTTP ${jobRes.status}).`);
+        setReviewResult(null);
+        setCurrentStep('');
+        setIsStreaming(false);
+        return;
+      }
+      const { job_id } = await jobRes.json();
+      const eventSource = new EventSource(`/api/py/code-review/repo-jobs/${job_id}/stream`);
 
       eventSource.onmessage = (event) => {
         try {
@@ -132,6 +159,8 @@ function GitIntegrationsContent() {
             alert(`Review pipeline error: ${data.message}`);
             eventSource.close();
             setIsStreaming(false);
+            setReviewResult(null);
+            setCurrentStep('');
             return;
           }
 
@@ -145,15 +174,16 @@ function GitIntegrationsContent() {
 
           if (data.status === 'complete') {
             // Final update
+            const { bugs, security } = splitFindings(data.data.findings || []);
             setReviewResult({
-               bugs: data.data.bugs || [],
-               security: data.data.security || [],
+               bugs,
+               security,
                explanation: data.data.explanation || '',
                complexity: data.data.complexity || '',
                refactoring: data.data.refactoring || [],
-               unitTests: data.data.unit_tests || '',
-               healthScore: data.data.health_score || 100,
-               severityBreakdown: calculateTotalSeverity(data.data.bugs, data.data.security)
+               unitTests: data.data.generated_tests || data.data.unit_tests || '',
+               healthScore: data.data.health_score ?? 100,
+               severityBreakdown: calculateTotalSeverity(bugs, security)
             });
             eventSource.close();
             setIsStreaming(false);
@@ -176,7 +206,7 @@ function GitIntegrationsContent() {
                 if (data.status === 'synthesize_report') {
                    next.explanation = data.data.explanation || '';
                    next.refactoring = data.data.refactoring || [];
-                   next.healthScore = data.data.health_score || next.healthScore;
+                   next.healthScore = data.data.health_score ?? next.healthScore;
                 }
                 
                 // Keep severity count updated
@@ -194,12 +224,16 @@ function GitIntegrationsContent() {
         console.error("EventSource failed:", err);
         eventSource.close();
         setIsStreaming(false);
+        setReviewResult(null);
+        setCurrentStep('');
         alert('Connection to review pipeline lost.');
       };
 
     } catch (error) {
       console.error('Review failed:', error)
       alert('Failed to start review. Is the Python backend running?')
+      setReviewResult(null)
+      setCurrentStep('')
       setIsStreaming(false)
     }
   }
@@ -290,12 +324,11 @@ function GitIntegrationsContent() {
   const steps = [
     { id: 'cloning', label: 'Clone' },
     { id: 'preparing', label: 'Extract' },
-    { id: 'parse_code', label: 'Parse' },
-    { id: 'detect_bugs', label: 'Bugs' },
-    { id: 'check_security', label: 'Security' },
-    { id: 'analyze_complexity', label: 'Complexity' },
-    { id: 'synthesize_report', label: 'Synthesize' },
-    { id: 'generate_tests', label: 'Tests' },
+    { id: 'context_builder', label: 'Context' },
+    { id: 'combined_review', label: 'Review' },
+    { id: 'validate_findings', label: 'Validate' },
+    { id: 'deduplicate_findings', label: 'Dedupe' },
+    { id: 'aggregate_report', label: 'Score' },
     { id: 'finalize_review', label: 'Finalize' }
   ];
 

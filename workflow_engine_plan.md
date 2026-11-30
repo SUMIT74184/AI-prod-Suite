@@ -1,0 +1,372 @@
+# Workflow Engine — Architecture, API Design and Build Plan
+
+Written 2026-11-12. This is a plan; no engine code exists yet. It is based on a read of the current Workflow Automation frontend and the backend it would sit in.
+
+Contents: [1. Where it stands](#1-where-it-stands) · [2. Architecture](#2-architecture) · [3. API design](#3-api-design) · [4. Build plan](#4-build-plan) · [5. Decisions needed](#5-decisions-needed)
+
+---
+
+## 1. Where it stands
+
+The module is a frontend mock. There is no backend code for it.
+
+| Area | Today | Where |
+|---|---|---|
+| Canvas | React Flow builder with 18 blocks in three groups (Trigger, Process, Action) | `frontend/app/modules/workflow-automation/page.tsx:356–372` |
+| Run | A loop that lights each node for 650 ms, in array order, and always reports success | `page.tsx:284–313` |
+| Save | `localStorage.setItem('workflow', …)` | `page.tsx:316` |
+| Block config | None. A node holds only `label`, `type` and `status` | `components/workflow/workflow-node.tsx:50` |
+| Block identity | The display label is the key into the icon registry, so renaming a step changes what it is | `workflow-node.tsx:68`, `page.tsx:266` |
+| Block list | Hardcoded in four places: catalog, node registry, hints, popular list | `page.tsx:356`, `:774`, `workflow-node.tsx:17`, `block-picker.tsx:21` |
+| Execution order | Array order, not the edges. Branches are drawn but mean nothing | `page.tsx:291` |
+
+What carries over: the canvas, the node and edge components, the picker and the inspector panel. What has to be added: a real definition format, per-block configuration, persistence, an engine, and live run status.
+
+Two things in the existing backend affect this work:
+
+- `core/database.py` opens SQLite without `PRAGMA foreign_keys = ON` or WAL mode. The `ON DELETE CASCADE` clauses there do not fire, and concurrent writers will block each other. The engine needs both pragmas.
+- There is no authentication (`user_id` comes from the request body). A workflow engine that calls URLs and sends email cannot ship without it.
+
+---
+
+## 2. Architecture
+
+### 2.1 Main choices
+
+| Choice | Decision | Reason |
+|---|---|---|
+| Engine | A small DAG executor of our own (about 300 lines, asyncio) | Workflows are defined by users at run time. LangGraph is built for graphs written in code, and its checkpoints would not give us the per-step run history, retries and "re-run from failed step" that we need to store in our own tables anyway |
+| Queue | The `workflow_runs` table is the queue. A worker claims a run with one atomic `UPDATE … WHERE status = 'queued'` | No Redis, Celery or Temporal to deploy. Moves to Postgres `FOR UPDATE SKIP LOCKED` later without changing the engine |
+| Worker | A separate process (`python -m app.workflow_engine.worker`), with an in-process mode for development | Runs survive API restarts and are not tied to an HTTP request, which is the weakness of the code reviewer's in-memory jobs |
+| Definitions | Versioned and immutable once published. A run pins the version it started on | Editing a workflow never changes a run in progress, and history stays explainable |
+| Blocks | One registry on the backend. The frontend reads the catalog and builds the inspector forms from each block's JSON Schema | One source of truth in place of four hardcoded lists |
+| Live status | An append-only `run_events` table. The SSE endpoint tails it and supports `Last-Event-ID` | Reconnects lose nothing, and it works with the worker in another process |
+| Data between steps | Each step's output is stored as JSON. Later steps read it with templates such as `{{steps.extract.output.skills}}` | Simple to show in the UI and to resume from |
+
+### 2.2 Components
+
+```mermaid
+flowchart LR
+    subgraph FE["Next.js"]
+        CAN["Canvas + inspector<br/>forms built from block schemas"]
+        RUNV["Run view<br/>live step status, outputs, history"]
+    end
+
+    subgraph API["FastAPI"]
+        R["routers/workflows.py<br/>CRUD · validate · publish · runs · SSE"]
+        HOOK["webhook trigger route"]
+    end
+
+    subgraph ENG["workflow_engine (worker process)"]
+        SCH["scheduler loop<br/>claims queued runs, fires cron"]
+        EX["executor<br/>ready-set scheduling, retries, timeouts, cancel"]
+        REG["block registry"]
+        TPL["template resolver"]
+        BL["blocks: trigger · ai · http · data · output"]
+    end
+
+    DB[("SQLite (WAL)<br/>workflows · versions · runs<br/>step_runs · run_events · secrets")]
+    FS[("file store")]
+    LLM["llm_client<br/>+ shared rate limiter"]
+    EXT["external: HTTP, email"]
+
+    CAN -->|"save, validate, publish"| R
+    RUNV -->|"start run, SSE"| R
+    R <--> DB
+    HOOK --> DB
+    SCH -->|"claim"| DB
+    SCH --> EX
+    EX --> REG --> BL
+    EX --> TPL
+    EX -->|"step results, events"| DB
+    BL --> LLM
+    BL --> EXT
+    BL <--> FS
+    R -. "tail run_events" .-> DB
+```
+
+### 2.3 Workflow definition
+
+The definition is the contract between the canvas, the API and the engine.
+
+```json
+{
+  "schema_version": 1,
+  "nodes": [
+    {"id": "trigger", "type": "trigger.file_upload", "name": "Upload resume",
+     "config": {"accept": ["pdf", "docx"]}, "position": {"x": 0, "y": 0}},
+    {"id": "extract", "type": "ai.prompt", "name": "Extract skills",
+     "config": {"preset": "extract_skills", "input": "{{trigger.text}}", "output_format": "json"},
+     "retry": {"max_attempts": 2}, "timeout_s": 60, "position": {"x": 0, "y": 140}},
+    {"id": "notify", "type": "action.http_request", "name": "Post to ATS",
+     "config": {"method": "POST", "url": "https://example.com/hook",
+                "headers": {"Authorization": "Bearer {{secrets.ATS_TOKEN}}"},
+                "body": {"skills": "{{steps.extract.output.skills}}"}},
+     "position": {"x": 0, "y": 280}}
+  ],
+  "edges": [
+    {"source": "trigger", "target": "extract"},
+    {"source": "extract", "target": "notify"}
+  ]
+}
+```
+
+- `type` is a stable key and decides behaviour. `name` is the label the user can rename freely.
+- `position` is stored for the canvas and ignored by the engine.
+- Templates can read `trigger.*`, `steps.<id>.output.*`, `secrets.*` and `run.*`. The resolver only follows paths; it does not evaluate code.
+
+### 2.4 Blocks
+
+Each block is a Python class with a type key, a config schema, an output schema and one async `run(ctx, config) -> dict`. The 18 blocks in the mock reduce to a smaller set of real ones, because nine of them are the same LLM call with a different prompt.
+
+| Mock blocks | Real block | Notes |
+|---|---|---|
+| (none today) | `trigger.manual` | Run button with an optional input form |
+| Upload Resume, Upload Document | `trigger.file_upload` | Reuse the PDF and DOCX parsing behind `routers/ingest.py` if it can be separated from the router |
+| (none today) | `trigger.webhook`, `trigger.schedule` | Phase 4 |
+| Extract Skills, Analyze Text, Analyze Experience, Summarize, Generate Content, Generate Summary, Improve Resume | `ai.prompt` with presets | One executor. A preset is a stored prompt plus an output schema. Could later load prompts from the Prompt Playground |
+| Fetch API Data, Webhook Call | `action.http_request` | These are the same block. Fetch is an action, not a trigger |
+| Transform Data | `data.transform` | Field mapping and filtering with templates, no code |
+| Validate Input | `data.validate` | JSON Schema check; fails the step with a readable error |
+| Read Database, Save Database | `data.store_read`, `data.store_write` | A built-in per-user table store. No arbitrary connection strings in the first version |
+| Send Email | `action.send_email` | Needs a provider (see section 5) |
+| Export PDF | `output.export_pdf` | Renders markdown or HTML to a file in the file store |
+| Display Result | `output.display` | Marks a value as the run's result for the UI |
+| (none today) | `logic.condition` | Two outgoing handles, `true` and `false`. Phase 4 |
+
+The README mentions "custom scripts". Running user code needs a sandbox, so it is left out until phase 5.
+
+### 2.5 Execution model
+
+```mermaid
+stateDiagram-v2
+    [*] --> queued: POST /runs, webhook or schedule
+    queued --> running: worker claims the run
+    running --> succeeded: all steps done
+    running --> failed: a step failed after its retries
+    running --> cancelled: cancel requested
+    running --> queued: worker died, lease expired
+    failed --> [*]
+    succeeded --> [*]
+    cancelled --> [*]
+```
+
+1. **Validate at publish, not at run time.** One trigger, no cycles, every node reachable from the trigger, every config valid against its block schema, every template pointing at an upstream step. A published version is known to be runnable.
+2. **Ready-set scheduling.** A step is ready when all of its upstream steps have succeeded. All ready steps start together, up to a per-run limit (default 4). Independent branches run in parallel, and a step with two parents waits for both.
+3. **Step states:** `pending`, `running`, `succeeded`, `failed`, `skipped`, `cancelled`. When a condition takes one branch, the other branch's steps are marked `skipped`, and a join runs if at least one parent succeeded and none failed.
+4. **Retries and timeouts per step.** Defaults by block kind: AI and HTTP steps get 2 attempts with back-off, others get 1. Every step has a timeout.
+5. **Failure policy.** Default: a failed step stops new steps from starting, lets running ones finish, and fails the run. Optional per step: `on_error: continue`.
+6. **Cancel.** The API sets `cancel_requested`; the executor checks it between steps and cancels the running asyncio tasks. AI steps use the cancellable LLM call that already exists in `llm_client.py`.
+7. **Crash recovery.** The worker holds a lease on each run and renews it every few seconds. A run whose lease has expired goes back to `queued`. The next worker reloads the finished `step_runs` and continues from the first step without a result.
+8. **At-least-once.** After a crash a step can run twice. Blocks with outside effects (HTTP, email) send an idempotency key built from run id, node id and attempt, and the UI labels such steps so users know.
+
+### 2.6 What makes it efficient
+
+- Parallel branches, limited per run, with one shared limiter for LLM calls across the whole backend (the code reviewer needs the same limiter, so build it once in `llm_client.py`).
+- The sync `llm_client` is called through `asyncio.to_thread`, so one worker handles many waiting steps.
+- Step outputs are written once and read by reference. Outputs above 256 KB go to the file store and the step row holds a pointer.
+- "Run from this step" in the editor reuses stored outputs of unchanged upstream steps, so testing the last step of a workflow does not repeat three LLM calls.
+- The SSE endpoint sends small events (step id, status, timing), not the whole run state on every change.
+
+### 2.7 Data model
+
+| Table | Key columns |
+|---|---|
+| `workflows` | `id`, `user_id`, `name`, `description`, `status` (draft, active, archived), `draft_definition`, `published_version`, `updated_at` |
+| `workflow_versions` | `workflow_id`, `version`, `definition`, `created_at` · unique on (`workflow_id`, `version`) |
+| `workflow_runs` | `id`, `workflow_id`, `version`, `user_id`, `status`, `trigger_type`, `trigger_payload`, `result`, `error`, `cancel_requested`, `lease_owner`, `lease_expires_at`, `idempotency_key`, `queued_at`, `started_at`, `finished_at` |
+| `step_runs` | `run_id`, `node_id`, `block_type`, `status`, `attempt`, `input`, `output`, `error`, `started_at`, `finished_at` · unique on (`run_id`, `node_id`) |
+| `run_events` | `run_id`, `seq`, `type`, `node_id`, `payload`, `created_at` · primary key (`run_id`, `seq`) |
+| `workflow_secrets` | `user_id`, `name`, `ciphertext`, `updated_at` · unique on (`user_id`, `name`) |
+| `workflow_schedules` | `workflow_id`, `cron`, `timezone`, `next_run_at`, `enabled` |
+| `workflow_hooks` | `workflow_id`, `token_hash`, `created_at` |
+| `workflow_files` | `id`, `user_id`, `name`, `mime`, `size`, `path`, `created_at` |
+
+Old `run_events` and step inputs and outputs are deleted after a retention period (30 days is a reasonable start).
+
+### 2.8 Safety limits
+
+| Risk | Control |
+|---|---|
+| HTTP block reaching internal services | Allow only `http` and `https`, resolve the host, refuse private, loopback and link-local addresses, connect to the resolved address, do not follow redirects to refused addresses |
+| Secrets leaking | Encrypted at rest with a key from the environment. Never returned by the API. Resolved values are masked in stored step inputs, events and logs |
+| Public webhook trigger abuse | Long random token per workflow, stored hashed. Optional HMAC signature check. Rate limit per token |
+| Runaway cost | Limits per user: nodes per workflow (50), concurrent runs (3), run duration (15 min), runs per day, LLM calls per run |
+| Prompt injection through uploaded documents | AI block puts instructions in a system message and the document in a delimited user message. Outputs are treated as data by later steps, never as templates |
+| One user reading another's runs | Every query filters on the authenticated user id |
+
+### 2.9 Code layout
+
+```
+backend/app/workflow_engine/
+    schema.py        definition models (pydantic)
+    validator.py     graph and config checks
+    registry.py      block base class and catalog
+    templating.py    path resolver, secret masking
+    executor.py      one run: scheduling, retries, cancel
+    worker.py        claim loop, leases, cron
+    store.py         all SQL for the tables above
+    events.py        append and tail run_events
+    blocks/          trigger.py  ai.py  http.py  data.py  output.py
+backend/app/routers/workflows.py
+frontend/lib/workflows/   api client, definition types, schema-to-form
+```
+
+---
+
+## 3. API design
+
+### 3.1 Conventions
+
+- Everything is under `/api/py/…`, which the existing Next.js rewrite already proxies.
+- Separate prefixes keep fixed paths from colliding with `/{workflow_id}`: `workflows`, `workflow-blocks`, `workflow-runs`, `workflow-secrets`, `workflow-files`, `workflow-hooks`.
+- The user comes from the auth session, never from the body.
+- Errors use one shape: `{"error": {"code": "validation_failed", "message": "…", "details": […]}}`.
+- Lists use `?limit=&cursor=` and return `{"items": […], "next_cursor": "…"}`.
+- Starting a run returns `202` at once. Progress comes over SSE or by polling the run.
+
+### 3.2 Catalog
+
+| Method and path | Purpose | Returns |
+|---|---|---|
+| `GET /api/py/workflow-blocks` | All block types | `[{type, kind, name, description, icon, config_schema, output_schema, presets}]` |
+
+The canvas builds its picker and inspector from this, replacing the hardcoded lists.
+
+### 3.3 Workflows
+
+| Method and path | Purpose | Notes |
+|---|---|---|
+| `POST /api/py/workflows` | Create | Body `{name, description?, definition?}` → `201` with the workflow |
+| `GET /api/py/workflows` | List mine | `?status=&q=` · items carry last run status and time |
+| `GET /api/py/workflows/{id}` | Get one with its draft definition | `404` if not mine |
+| `PUT /api/py/workflows/{id}` | Save the draft | Body includes the `updated_at` it was loaded with. `409` if someone saved since. Invalid drafts are allowed |
+| `DELETE /api/py/workflows/{id}` | Archive | Runs are kept. `409` while a run is active |
+| `POST /api/py/workflows/{id}/validate` | Check the draft | `200 {valid, errors: [{node_id, field, message}]}` so the canvas can mark the node |
+| `POST /api/py/workflows/{id}/publish` | Freeze the draft as a new version | `422` with the same error list when invalid |
+| `GET /api/py/workflows/{id}/versions` | Version history | `[{version, created_at}]` |
+| `GET /api/py/workflows/{id}/versions/{n}` | One version's definition | Used by the run view and for restore |
+
+### 3.4 Runs
+
+| Method and path | Purpose | Notes |
+|---|---|---|
+| `POST /api/py/workflows/{id}/runs` | Start a run | Body `{input?, version?: "draft" \| n, from_node?, reuse_run_id?}`. Default version is the published one. `Idempotency-Key` header: a repeat returns the first run. `202 {run_id, status: "queued"}` · `429` when over a limit |
+| `GET /api/py/workflows/{id}/runs` | Run history | `?status=&cursor=` |
+| `GET /api/py/workflow-runs/{run_id}` | Run with all steps | `{id, status, version, trigger_type, started_at, finished_at, result, error, steps: [{node_id, status, attempt, started_at, finished_at, error}]}` |
+| `GET /api/py/workflow-runs/{run_id}/steps/{node_id}` | One step's input and output | Kept out of the run payload because they can be large. Secrets masked |
+| `GET /api/py/workflow-runs/{run_id}/events` | Live events (SSE) | Honours `Last-Event-ID`. Closes after the final event |
+| `POST /api/py/workflow-runs/{run_id}/cancel` | Request cancel | `202` · `409` if already finished |
+| `POST /api/py/workflow-runs/{run_id}/retry` | New run that reuses the succeeded steps and starts at the failed one | `202 {run_id}` |
+
+SSE events, each with `id: <seq>`:
+
+```
+event: run.started      data: {"run_id": "…"}
+event: step.started     data: {"node_id": "extract", "attempt": 1}
+event: step.succeeded   data: {"node_id": "extract", "duration_ms": 4210, "preview": "12 skills"}
+event: step.failed      data: {"node_id": "notify", "attempt": 2, "error": "HTTP 503", "will_retry": false}
+event: step.skipped     data: {"node_id": "email"}
+event: run.succeeded    data: {"duration_ms": 6120}
+event: run.failed       data: {"node_id": "notify", "error": "HTTP 503"}
+event: run.cancelled    data: {}
+```
+
+### 3.5 Triggers
+
+| Method and path | Purpose | Notes |
+|---|---|---|
+| `POST /api/py/workflows/{id}/hook` | Create or rotate the webhook URL | Returns the full URL once; only a hash is stored |
+| `DELETE /api/py/workflows/{id}/hook` | Disable the webhook | |
+| `POST /api/py/workflow-hooks/{token}` | Public trigger | No session. Body becomes `trigger.body`. `202 {run_id}` · `404` for an unknown token · `429` when rate limited |
+| `PUT /api/py/workflows/{id}/schedule` | Set a schedule | Body `{cron, timezone, enabled}` · returns `next_run_at` |
+| `DELETE /api/py/workflows/{id}/schedule` | Remove the schedule | |
+
+### 3.6 Secrets and files
+
+| Method and path | Purpose | Notes |
+|---|---|---|
+| `GET /api/py/workflow-secrets` | List names | Never values |
+| `PUT /api/py/workflow-secrets/{name}` | Set or replace | Body `{value}` |
+| `DELETE /api/py/workflow-secrets/{name}` | Remove | `409` with the list of workflows that use it, unless `?force=true` |
+| `POST /api/py/workflow-files` | Upload a file for a file trigger | Multipart. Size and type limits. Returns `{file_id}` to pass as run input |
+| `GET /api/py/workflow-files/{file_id}` | Download an input or an exported file | Owner only |
+
+---
+
+## 4. Build plan
+
+Each phase ends with something a user can do that they could not do before.
+
+### Phase 0 — Shared groundwork
+
+- Authentication on the backend, with the user id taken from the session. Also needed by the code reviewer.
+- SQLite: WAL mode and `foreign_keys = ON` in `get_db()`.
+- One rate limiter for all LLM calls in `llm_client.py`.
+- Pin `requirements.txt`.
+
+### Phase 1 — Definitions and persistence
+
+- Backend: `schema.py`, `validator.py`, `registry.py` with the block list and schemas (no executors yet), `store.py`, and the catalog, workflow CRUD, validate, publish and version routes.
+- Frontend: node data becomes `{type, name, config}`; load and save through the API in place of `localStorage`; picker and inspector built from the catalog; validation errors shown on the node.
+- Tests: validator cases (cycle, two triggers, unreachable node, bad template reference, bad config).
+- **Result:** workflows are saved on the server, configured per step, and checked before publishing.
+
+### Phase 2 — Engine, first version
+
+- `executor.py` with ready-set scheduling, the step and run tables, `events.py` and the SSE route, start and cancel routes. Worker runs in-process for now.
+- Blocks: `trigger.manual`, `trigger.file_upload`, `ai.prompt` with the seven presets, `action.http_request` with the address checks, `output.display`.
+- `templating.py` with secret masking.
+- Frontend: the Run button calls the API; node status comes from SSE; a step's input and output open in the panel; run history list.
+- Tests: executor with fake blocks (order, parallel branches, join, failure stops the run, cancel), SSE resume with `Last-Event-ID`.
+- **Result:** the resume example (upload, extract skills, summarise, show result) runs for real.
+
+### Phase 3 — Reliability
+
+- Separate worker process, leases and recovery of runs after a crash.
+- Retries with back-off, timeouts, `on_error: continue`.
+- Retry from the failed step, and "run from this step" in the editor.
+- Per-user limits, idempotency keys on run start and on outgoing calls, retention clean-up.
+- Structured log line per step with duration and, for AI steps, model and token counts.
+- Tests: kill the worker mid-run and confirm the run finishes without repeating completed steps.
+- **Result:** runs survive restarts and failures are recoverable without starting over.
+
+### Phase 4 — Triggers and the remaining blocks
+
+- Secrets API and `{{secrets.*}}`.
+- `trigger.webhook` and `trigger.schedule` (the worker loop fires due schedules).
+- `logic.condition` with skipped-branch handling.
+- `data.transform`, `data.validate`, `data.store_read`, `data.store_write`, `action.send_email`, `output.export_pdf`.
+- Frontend: trigger settings, secrets page, condition node with two handles.
+- **Result:** workflows run without someone pressing the button, and all blocks shown in the mock are real.
+
+### Phase 5 — Later
+
+- For-each over a list, with a concurrency limit.
+- Approval step: the run waits for a person to continue it.
+- Sub-workflows, and using the code reviewer and web research agents as blocks.
+- Script block in a sandbox.
+- Postgres, and more than one worker.
+- Template gallery.
+
+### Order and dependencies
+
+```mermaid
+flowchart LR
+    P0["0 Groundwork"] --> P1["1 Definitions"] --> P2["2 Engine v1"] --> P3["3 Reliability"] --> P4["4 Triggers + blocks"] --> P5["5 Later"]
+    P1 -. "frontend can start on the canvas changes as soon as the catalog route exists" .-> P2
+```
+
+Phases 1 and 2 are the core. Phase 3 should come before phase 4, because webhook and scheduled runs happen with nobody watching and need recovery to be in place.
+
+---
+
+## 5. Decisions needed
+
+| Question | Suggested answer | Affects |
+|---|---|---|
+| How will users sign in on the backend? | Verify the frontend's session token in a FastAPI dependency | Phase 0, everything after |
+| Single server for now? | Yes. SQLite and one worker, with the design above leaving room for Postgres | Phases 2 and 3 |
+| Email provider for `action.send_email`? | An HTTP API provider with one key in the environment | Phase 4 |
+| Is "Read/Save Database" the built-in store, or users' own databases? | Built-in store first. Outside databases need connection secrets and network rules | Phase 4 |
+| Are custom scripts required soon? | No, defer. Templates and `data.transform` cover most cases | Phase 5 |
