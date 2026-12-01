@@ -27,7 +27,9 @@ from pydantic import BaseModel
 from app.core.llm_client import generate_text_stream
 from app.core.prompts import CHAT_SYSTEM_PROMPT
 from app.rag.retriever import retrieve, format_context_block
-from app.core.database import get_session, create_session, add_message
+from fastapi import Depends
+from app.core.auth import AuthContext, require_role, audit
+from app.core.database import claim_or_404, save_exchange
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +49,6 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     messages: List[ChatMessage]   # Full conversation history (newest message last)
     session_id: str               # Identifies the ChromaDB collection and DB session
-    user_id: str                  # Used for session ownership / listing
     module: Optional[str] = "research-assistant"
     top_k: Optional[int] = 5     # Number of RAG chunks to retrieve for context
 
@@ -57,7 +58,7 @@ class ChatRequest(BaseModel):
 # ---------------------------------------------------------------------------
 
 @router.post("/api/py/chat")
-def chat(request: ChatRequest) -> StreamingResponse:
+def chat(request: ChatRequest, ctx: AuthContext = Depends(require_role("editor"))) -> StreamingResponse:
     """
     Generate a RAG-augmented conversational response.
 
@@ -80,6 +81,12 @@ def chat(request: ChatRequest) -> StreamingResponse:
         def empty_generator():
             yield "Please send a message to get started."
         return StreamingResponse(empty_generator(), media_type="text/plain")
+
+    title = latest_user_message[:40] + ("..." if len(latest_user_message) > 40 else "")
+    module = request.module or "research-assistant"
+    # The session id names the document collection, so check it belongs to this workspace first
+    claim_or_404(ctx, request.session_id, title, module)
+    audit(ctx, "chat.message", "conversation", request.session_id, {"module": module})
 
     # --- RAG Retrieval ---
     retrieved_chunks = []
@@ -127,21 +134,9 @@ def chat(request: ChatRequest) -> StreamingResponse:
             yield f"\n[Error communicating with AI: {exc}]"
             return
 
-        # --- Persist to SQLite ---
+        # --- Persist ---
         try:
-            db_session = get_session(request.session_id)
-            if not db_session:
-                title = latest_user_message[:40]
-                if len(latest_user_message) > 40:
-                    title += "..."
-                create_session(
-                    request.session_id,
-                    request.user_id,
-                    title,
-                    request.module,
-                )
-            add_message(request.session_id, "user", latest_user_message)
-            add_message(request.session_id, "assistant", full_reply)
+            save_exchange(ctx, request.session_id, title, module, latest_user_message, full_reply)
         except Exception as exc:
             logger.error("Failed to persist stream chat to DB: %s", exc)
 

@@ -25,6 +25,10 @@ backend/data/
 .env.*.local
 backend/.env
 
+# Private keys (GitHub App key goes in backend/secrets/)
+backend/secrets/
+*.pem
+
 # ===========================================
 # Clerk
 # ===========================================

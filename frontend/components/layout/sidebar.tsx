@@ -23,6 +23,9 @@ import {
 
 import { cn } from '@/lib/utils'
 import { Logo } from '@/components/marketing/site-chrome'
+import { apiFetch } from '@/lib/api'
+import { UserButton, useUser } from '@clerk/nextjs'
+import WorkspaceSwitcher from '@/components/layout/workspace-switcher'
 
 interface ConversationItem {
   id: string
@@ -33,7 +36,6 @@ interface ConversationItem {
 const modules = [
   { id: 'research-assistant', label: 'Research Assistant', icon: Brain },
   { id: 'code-reviewer', label: 'Code Reviewer', icon: Code2 },
-  { id: 'prompt-playground', label: 'Prompt Playground', icon: Lightbulb },
   { id: 'web-research-agent', label: 'Web Research', icon: Search },
   { id: 'workflow-automation', label: 'Workflows', icon: Workflow },
 ]
@@ -41,8 +43,8 @@ const modules = [
 export default function Sidebar() {
   const pathname = usePathname()
   
-  // Temporary: Clerk disabled per user request
-  const userId = "demo-user"
+  const { user, isSignedIn } = useUser()
+  const displayName = user?.fullName || user?.primaryEmailAddress?.emailAddress || 'Signed in'
   
   const [conversations, setConversations] = useState<ConversationItem[]>([])
   const [isCollapsed, setIsCollapsed] = useState(false)
@@ -77,10 +79,9 @@ export default function Sidebar() {
   }
 
   const fetchConversations = async () => {
-    if (!userId) return
+    if (!isSignedIn) return
     try {
-      // In production this URL should be dynamic based on environment
-      const res = await fetch(`http://localhost:8000/api/py/conversations?user_id=${userId}`)
+      const res = await apiFetch('/api/py/conversations')
       if (res.ok) {
         const data = await res.json()
         setConversations(data)
@@ -97,14 +98,15 @@ export default function Sidebar() {
     const handleRefresh = () => fetchConversations()
     window.addEventListener('refresh-conversations', handleRefresh)
     return () => window.removeEventListener('refresh-conversations', handleRefresh)
-  }, [userId])
+  }, [isSignedIn])
 
   const deleteConversation = async (id: string, e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
     try {
-      await fetch(`http://localhost:8000/api/py/ingest/${id}`, { method: 'DELETE' })
-      setConversations(conversations.filter(c => c.id !== id))
+      // Deletes the conversation and any documents uploaded to it
+      const res = await apiFetch(`/api/py/conversations/${id}`, { method: 'DELETE' })
+      if (res.ok || res.status === 404) setConversations(conversations.filter(c => c.id !== id))
     } catch (e) {
       console.error('Failed to delete conversation:', e)
     }
@@ -124,7 +126,7 @@ export default function Sidebar() {
     }
     
     try {
-      const res = await fetch(`http://localhost:8000/api/py/conversations/${id}`, {
+      const res = await apiFetch(`/api/py/conversations/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: editTitle.trim() })
@@ -172,8 +174,11 @@ export default function Sidebar() {
         </button>
       </div>
 
+      {/* Workspace switcher: sets X-Workspace-Id for every API call */}
+      <WorkspaceSwitcher collapsed={isCollapsed} />
+
       {/* New Conversation Button */}
-      <div className="relative mt-4 px-3">
+      <div className="relative mt-3 px-3">
         <button
           className={cn(
             'group flex w-full items-center gap-2 rounded-full border border-white/[0.1] bg-white/[0.03] text-[13px] text-gray-200 transition-all hover:border-white/25 hover:bg-white/[0.06] hover:text-white',
@@ -346,6 +351,20 @@ export default function Sidebar() {
       {/* Footer */}
       <div className="relative shrink-0 space-y-2 border-t border-white/[0.06] p-3">
         <Link
+          href="/modules/prompts"
+          title={isCollapsed ? 'Prompt library' : undefined}
+          className={cn(
+            'flex items-center gap-3 rounded-xl text-[13.5px] transition-colors',
+            isCollapsed ? 'justify-center p-1.5' : 'px-1.5 py-1.5',
+            pathname.includes('/prompts') ? 'bg-white/[0.05] text-white' : 'text-gray-400 hover:bg-white/[0.03] hover:text-white'
+          )}
+        >
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.06] bg-white/[0.02]">
+            <Lightbulb className="h-3.5 w-3.5" strokeWidth={1.75} />
+          </span>
+          {!isCollapsed && <span>Prompt library</span>}
+        </Link>
+        <Link
           href="/modules/settings"
           title={isCollapsed ? 'Settings' : undefined}
           className={cn(
@@ -362,11 +381,9 @@ export default function Sidebar() {
         {!isCollapsed && (
           <div className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#ffc285] to-[#ff7a17] font-mono text-[11px] text-black">
-                {userId.slice(0, 1).toUpperCase()}
-              </span>
+              <UserButton appearance={{ elements: { avatarBox: 'h-7 w-7' } }} />
               <div className="min-w-0">
-                <p className="truncate text-[12.5px] text-gray-200">{userId}</p>
+                <p className="truncate text-[12.5px] text-gray-200">{displayName}</p>
                 <p className="flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-gray-500">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]" />
                   Agents online

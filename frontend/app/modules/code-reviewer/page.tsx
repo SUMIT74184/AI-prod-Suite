@@ -7,13 +7,13 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import {
   Loader2, Copy, ShieldAlert, BookOpen, GitBranch, Upload, Eraser, FileCode2, Code2,
   Wrench, TestTube, Terminal, Bug, CheckCircle2, Check, ChevronRight, Play, Sparkles,
-  Gauge, Boxes, CornerDownRight, PenTool, type LucideIcon
-} from 'lucide-react'
+  Gauge, Boxes, CornerDownRight, PenTool, type LucideIcon, GitPullRequest } from 'lucide-react'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { ModuleHeader, MonoLabel, StatusDot, Kbd, severityTone, ui } from '@/components/workspace/kit'
 import { CodeBlock } from '@/components/workspace/markdown'
 import { HealthGauge, SegmentTabs, ReportPlaceholder } from '@/components/workspace/review-report'
+import { apiFetch } from '@/lib/api'
 
 interface Finding {
   description: string
@@ -75,7 +75,7 @@ function CodeReviewerContent() {
     if (sessionId) {
       const fetchSession = async () => {
         try {
-          const res = await fetch(`http://localhost:8000/api/py/conversations/${sessionId}`)
+          const res = await apiFetch(`/api/py/conversations/${sessionId}`)
           if (res.ok) {
             const data = await res.json()
             if (data.messages && data.messages.length >= 2) {
@@ -140,7 +140,7 @@ function CodeReviewerContent() {
       router.push(`/modules/code-reviewer?sessionId=${newSessionId}`);
       
       // Send the code in a POST body: in the URL it gets ~3x longer and proxies reject long URLs
-      const jobRes = await fetch('/api/py/code-review/jobs', {
+      const jobRes = await apiFetch('/api/py/code-review/jobs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code, session_id: newSessionId, module: 'code-reviewer' }),
@@ -340,6 +340,10 @@ function CodeReviewerContent() {
         actions={
           <>
             <span className={cn(ui.chip, 'hidden lg:inline-flex')}>v4.0</span>
+            <Link href="/modules/code-reviewer/github" className={ui.btnOutline}>
+              <GitPullRequest className="h-3.5 w-3.5" />
+              PR reviews
+            </Link>
             <Link href="/modules/code-reviewer/integrations" className={ui.btnOutline}>
               <GitBranch className="h-3.5 w-3.5" />
               Git Integrations
@@ -433,7 +437,7 @@ function CodeReviewerContent() {
                     <Code2 className="h-5 w-5 text-[#ffc285]" strokeWidth={1.5} />
                   </span>
                   <p className="text-[16px] tracking-tight text-white">
-                    Paste a diff, <span className="lab-serif text-gray-400">or drop a file.</span>
+                    Paste a diff, <span className="text-gray-400">or drop a file.</span>
                   </p>
                   <p className="mt-1.5 text-[12.5px] text-gray-500">Click anywhere in the editor to start typing.</p>
                   <div className="mt-5 grid grid-cols-3 gap-2">
@@ -488,7 +492,7 @@ function CodeReviewerContent() {
             <div className="flex-1 overflow-y-auto p-5">
               <MonoLabel index="◆">{isStreaming ? 'Review in progress' : 'Review graph'}</MonoLabel>
               <h2 className="mb-1 mt-2 text-[20px] tracking-[-0.02em] text-white">
-                Five specialists. <span className="lab-serif text-gray-400">One verdict.</span>
+                Five specialists. <span className="text-gray-400">One verdict.</span>
               </h2>
               <p className="mb-5 text-[13px] text-gray-500">
                 {isStreaming ? 'All five lenses run together in one pass.' : 'Your code passes through every lens below in one pass, then a validation layer.'}
@@ -545,7 +549,7 @@ function CodeReviewerContent() {
                   <div className="min-w-0 flex-1">
                     <div className="mb-2 flex items-baseline justify-between">
                       <p className="text-[15px] tracking-tight text-white">
-                        {findings.length} finding{findings.length !== 1 ? 's' : ''} <span className="lab-serif text-gray-400">verified</span>
+                        {findings.length} finding{findings.length !== 1 ? 's' : ''} <span className="text-gray-400">verified</span>
                       </p>
                       <span className="font-mono text-[10px] uppercase tracking-wider text-gray-600">{stepMessage}</span>
                     </div>

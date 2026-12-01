@@ -26,7 +26,9 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from app.rag.retriever import retrieve, RetrievedChunk
-from app.core.database import get_session
+from fastapi import Depends
+from app.core.auth import AuthContext, audit, require_role
+from app.core.database import check_readable, get_session
 from app.generators.summary import generate_summary
 from app.generators.notes import generate_notes
 from app.generators.flashcards import generate_flashcards
@@ -40,10 +42,12 @@ router = APIRouter()
 # than a specific chat question.
 DEFAULT_TOP_K = 20
 
-def get_context_chunks(session_id: str, query: str, top_k: int) -> list[RetrievedChunk]:
+def get_context_chunks(ctx: AuthContext, session_id: str, query: str, top_k: int) -> list[RetrievedChunk]:
+    if not check_readable(ctx, session_id):
+        return []
     chunks = retrieve(session_id, query, top_k=top_k)
     if not chunks:
-        db_session = get_session(session_id)
+        db_session = get_session(ctx, session_id)
         if db_session and db_session.get("messages"):
             # Skip the first default greeting if it exists to avoid summarizing "Welcome"
             msgs = db_session["messages"]
@@ -68,7 +72,7 @@ class GenerateRequest(BaseModel):
 # ---------------------------------------------------------------------------
 
 @router.post("/api/py/generate/summary")
-def summary_endpoint(request: GenerateRequest) -> Dict[str, Any]:
+def summary_endpoint(request: GenerateRequest, ctx: AuthContext = Depends(require_role("editor"))) -> Dict[str, Any]:
     """
     Generate a comprehensive Markdown summary of all ingested content.
 
@@ -76,13 +80,13 @@ def summary_endpoint(request: GenerateRequest) -> Dict[str, Any]:
         { "markdown": "<formatted summary>" }
     """
     logger.info("Summary requested for session '%s' (top_k=%d)", request.session_id, request.top_k)
-    chunks = get_context_chunks(request.session_id, "summarize all content", top_k=request.top_k)
+    chunks = get_context_chunks(ctx, request.session_id, "summarize all content", top_k=request.top_k)
     markdown = generate_summary(chunks)
     return {"markdown": markdown}
 
 
 @router.post("/api/py/generate/notes")
-def notes_endpoint(request: GenerateRequest) -> Dict[str, Any]:
+def notes_endpoint(request: GenerateRequest, ctx: AuthContext = Depends(require_role("editor"))) -> Dict[str, Any]:
     """
     Generate structured study notes from all ingested content.
 
@@ -90,13 +94,13 @@ def notes_endpoint(request: GenerateRequest) -> Dict[str, Any]:
         { "markdown": "<formatted notes>" }
     """
     logger.info("Notes requested for session '%s' (top_k=%d)", request.session_id, request.top_k)
-    chunks = get_context_chunks(request.session_id, "key concepts topics and important details", top_k=request.top_k)
+    chunks = get_context_chunks(ctx, request.session_id, "key concepts topics and important details", top_k=request.top_k)
     markdown = generate_notes(chunks)
     return {"markdown": markdown}
 
 
 @router.post("/api/py/generate/flashcards")
-def flashcards_endpoint(request: GenerateRequest) -> Dict[str, Any]:
+def flashcards_endpoint(request: GenerateRequest, ctx: AuthContext = Depends(require_role("editor"))) -> Dict[str, Any]:
     """
     Generate a set of Q&A flashcards from all ingested content.
 
@@ -110,13 +114,13 @@ def flashcards_endpoint(request: GenerateRequest) -> Dict[str, Any]:
         }
     """
     logger.info("Flashcards requested for session '%s' (top_k=%d)", request.session_id, request.top_k)
-    chunks = get_context_chunks(request.session_id, "key concepts definitions terms facts", top_k=request.top_k)
+    chunks = get_context_chunks(ctx, request.session_id, "key concepts definitions terms facts", top_k=request.top_k)
     result = generate_flashcards(chunks)
     return result.to_dict()
 
 
 @router.post("/api/py/generate/mindmap")
-def mindmap_endpoint(request: GenerateRequest) -> Dict[str, Any]:
+def mindmap_endpoint(request: GenerateRequest, ctx: AuthContext = Depends(require_role("editor"))) -> Dict[str, Any]:
     """
     Generate a hierarchical mindmap JSON tree from all ingested content.
 
@@ -134,6 +138,6 @@ def mindmap_endpoint(request: GenerateRequest) -> Dict[str, Any]:
         }
     """
     logger.info("Mindmap requested for session '%s' (top_k=%d)", request.session_id, request.top_k)
-    chunks = get_context_chunks(request.session_id, "main topics themes structure overview", top_k=request.top_k)
+    chunks = get_context_chunks(ctx, request.session_id, "main topics themes structure overview", top_k=request.top_k)
     result = generate_mindmap(chunks)
     return result.to_dict()

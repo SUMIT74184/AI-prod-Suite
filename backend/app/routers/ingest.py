@@ -18,12 +18,15 @@ import logging
 import tempfile
 from typing import Optional
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from app.rag.ingester import ingest_file, ingest_youtube, ingest_url
 from app.rag.store import get_session_info, delete_session
-from app.core.database import delete_db_session
+from app.core.auth import AuthContext, audit, require_role
+from app.core.database import check_readable, claim_or_404, delete_db_session
+
+MODULE = "research-assistant"
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +76,7 @@ class SessionInfoResponse(BaseModel):
 async def ingest_file_endpoint(
     file: UploadFile = File(...),
     session_id: str = Form(...),
+    ctx: AuthContext = Depends(require_role("editor")),
 ) -> IngestResponse:
     """
     Upload a file and ingest it into the RAG pipeline.
@@ -110,6 +114,9 @@ async def ingest_file_endpoint(
         )
 
     # Write to temp file, ingest, then clean up
+    claim_or_404(ctx, session_id, file.filename or "Document", MODULE)
+    audit(ctx, "documents.ingest_file", "conversation", session_id, {"file": file.filename})
+
     tmp_path = None
     try:
         with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as tmp:
@@ -133,13 +140,16 @@ async def ingest_file_endpoint(
 
 
 @router.post("/api/py/ingest/youtube", response_model=IngestResponse)
-def ingest_youtube_endpoint(request: IngestYoutubeRequest) -> IngestResponse:
+def ingest_youtube_endpoint(request: IngestYoutubeRequest,
+                            ctx: AuthContext = Depends(require_role("editor"))) -> IngestResponse:
     """
     Fetch a YouTube video's transcript and ingest it into the RAG pipeline.
 
     The video ID is extracted from the URL, the transcript is fetched via
     youtube-transcript-api, then chunked → embedded → stored.
     """
+    claim_or_404(ctx, request.session_id, "YouTube video", MODULE)
+    audit(ctx, "documents.ingest_youtube", "conversation", request.session_id, {"url": request.youtube_url})
     try:
         result = ingest_youtube(request.session_id, request.youtube_url)
         return IngestResponse(
@@ -154,7 +164,8 @@ def ingest_youtube_endpoint(request: IngestYoutubeRequest) -> IngestResponse:
 
 
 @router.post("/api/py/ingest/url", response_model=IngestResponse)
-def ingest_url_endpoint(request: IngestUrlRequest) -> IngestResponse:
+def ingest_url_endpoint(request: IngestUrlRequest,
+                        ctx: AuthContext = Depends(require_role("editor"))) -> IngestResponse:
     """
     Scrape a web page and ingest its text content into the RAG pipeline.
 
@@ -163,6 +174,8 @@ def ingest_url_endpoint(request: IngestUrlRequest) -> IngestResponse:
 
     Requirements: URL must start with http:// or https://
     """
+    claim_or_404(ctx, request.session_id, "Web page", MODULE)
+    audit(ctx, "documents.ingest_url", "conversation", request.session_id, {"url": request.url})
     try:
         result = ingest_url(request.session_id, request.url)
         return IngestResponse(
@@ -177,29 +190,34 @@ def ingest_url_endpoint(request: IngestUrlRequest) -> IngestResponse:
 
 
 @router.get("/api/py/ingest/status/{session_id}", response_model=SessionInfoResponse)
-def get_ingest_status(session_id: str) -> SessionInfoResponse:
+def get_ingest_status(session_id: str, ctx: AuthContext = Depends(require_role("viewer"))) -> SessionInfoResponse:
     """
     Get the ingestion status for a session.
 
     Returns the number of indexed chunks, the list of source names,
     and whether any data has been ingested.
     """
+    if not check_readable(ctx, session_id):
+        return SessionInfoResponse(session_id=session_id, total_chunks=0, sources=[], has_data=False)
     info = get_session_info(session_id)
     return SessionInfoResponse(**info)
 
 
 @router.delete("/api/py/ingest/{session_id}")
-def clear_session(session_id: str) -> dict:
+def clear_session(session_id: str, ctx: AuthContext = Depends(require_role("editor"))) -> dict:
     """
     Delete all ingested data for a session (ChromaDB + SQLite).
 
     This is a destructive operation. The frontend calls this when the
     user clicks "Clear session" or starts a new research session.
     """
+    if not check_readable(ctx, session_id):
+        raise HTTPException(status_code=404, detail="Conversation not found.")
     vector_deleted = delete_session(session_id)
+    audit(ctx, "conversation.delete", "conversation", session_id)
 
     try:
-        delete_db_session(session_id)
+        delete_db_session(ctx, session_id)
     except Exception as exc:
         logger.warning("Could not delete DB session '%s': %s", session_id, exc)
 

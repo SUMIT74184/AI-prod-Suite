@@ -31,7 +31,7 @@ class CompareRequest(BaseModel):
     system_prompt: str = Field(default="")
     user_prompt: str = Field(..., description="Raw user prompt with {{variables}}")
     variables: Dict[str, str] = Field(default_factory=dict)
-    models: List[ModelConfig] = Field(..., min_items=1, max_items=4, description="List of model configs to run concurrently")
+    models: List[ModelConfig] = Field(..., min_length=1, max_length=4, description="List of model configs to run concurrently")
 
 class ExecutionMetrics(BaseModel):
     latency_ms: float

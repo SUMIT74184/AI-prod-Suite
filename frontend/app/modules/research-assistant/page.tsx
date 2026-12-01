@@ -16,6 +16,7 @@ import {
 import { cn } from '@/lib/utils'
 import { ModuleHeader, EmptyState, MonoLabel, ui } from '@/components/workspace/kit'
 import { useSearchParams, useRouter } from 'next/navigation'
+import { apiFetch } from '@/lib/api'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -67,7 +68,6 @@ interface FlashcardItem {
 function ResearchAssistantContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
-  const userId = 'demo-user'
 
   const [sessionId, setSessionId] = useState<string>(
     searchParams.get('sessionId') || generateSessionId()
@@ -118,7 +118,7 @@ function ResearchAssistantContent() {
       const urlSessionId = searchParams.get('sessionId')
       if (!urlSessionId) return
       try {
-        const res = await fetch(`/api/py/conversations/${urlSessionId}`)
+        const res = await apiFetch(`/api/py/conversations/${urlSessionId}`)
         if (res.ok) {
           const data = await res.json()
           if (data.messages?.length > 0) {
@@ -144,7 +144,7 @@ function ResearchAssistantContent() {
   // ---------------------------------------------------------------------------
   const fetchSessionInfo = useCallback(async () => {
     try {
-      const res = await fetch(`/api/py/ingest/status/${sessionId}`)
+      const res = await apiFetch(`/api/py/ingest/status/${sessionId}`)
       if (res.ok) setSessionInfo(await res.json())
     } catch {
       // Silently fail
@@ -164,7 +164,7 @@ function ResearchAssistantContent() {
     const formData = new FormData()
     formData.append('file', file)
     formData.append('session_id', sessionId)
-    const res = await fetch('/api/py/ingest/file', { method: 'POST', body: formData })
+    const res = await apiFetch('/api/py/ingest/file', { method: 'POST', body: formData })
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: 'Upload failed' }))
       throw new Error(err.detail || 'Upload failed')
@@ -209,7 +209,7 @@ function ResearchAssistantContent() {
     setYoutubeStatus('ingesting')
     setIsIngesting(true)
     try {
-      const res = await fetch('/api/py/ingest/youtube', {
+      const res = await apiFetch('/api/py/ingest/youtube', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ session_id: sessionId, youtube_url: targetUrl }),
@@ -234,7 +234,7 @@ function ResearchAssistantContent() {
     setWebUrlStatus('ingesting')
     setIsIngesting(true)
     try {
-      const res = await fetch('/api/py/ingest/url', {
+      const res = await apiFetch('/api/py/ingest/url', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ session_id: sessionId, url: targetUrl }),
@@ -270,15 +270,13 @@ function ResearchAssistantContent() {
 
     try {
       if (messages.length <= 1) window.dispatchEvent(new Event('refresh-conversations'))
-      const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8000'
-      const res = await fetch(`${backendUrl}/api/py/chat`, {
+      const res = await apiFetch('/api/py/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: abortControllerRef.current.signal,
         body: JSON.stringify({
           messages: newMessages.map((m) => ({ role: m.role, content: m.content })),
           session_id: sessionId,
-          user_id: userId,
           module: 'research-assistant',
           top_k: topK,
         }),
@@ -356,7 +354,7 @@ function ResearchAssistantContent() {
 
     setIsGenerating(true)
     try {
-      const res = await fetch(endpoint, {
+      const res = await apiFetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ session_id: sessionId, top_k: 20 }),
@@ -398,7 +396,7 @@ function ResearchAssistantContent() {
   // ---------------------------------------------------------------------------
   const handleClearSession = async () => {
     try {
-      await fetch(`/api/py/ingest/${sessionId}`, { method: 'DELETE' })
+      await apiFetch(`/api/py/ingest/${sessionId}`, { method: 'DELETE' })
       window.dispatchEvent(new Event('refresh-conversations'))
       router.push('/modules/research-assistant')
       setSessionId(generateSessionId())
@@ -589,7 +587,7 @@ function FlashcardsPanel({
         <div>
           <MonoLabel index="◆">Study set</MonoLabel>
           <p className="mt-1 text-[16px] tracking-tight text-white">
-            Flashcards <span className="lab-serif text-gray-400">· {cards.length} cards</span>
+            Flashcards <span className="text-gray-400">· {cards.length} cards</span>
           </p>
         </div>
         <button onClick={onClose} className={ui.iconBtn} aria-label="Close flashcards">

@@ -71,7 +71,7 @@ const components: Components = {
   li: ({ node, ...props }) => <li className="pl-1" {...props} />,
   a: ({ node, ...props }) => <a className="text-[#ffc285] underline decoration-white/20 underline-offset-4 transition-colors hover:decoration-[#ffc285]" target="_blank" rel="noopener noreferrer" {...props} />,
   strong: ({ node, ...props }) => <strong className="font-medium text-white" {...props} />,
-  em: ({ node, ...props }) => <em className="lab-serif text-[1.05em] text-gray-200" {...props} />,
+  em: ({ node, ...props }) => <em className="italic text-gray-200" {...props} />,
   blockquote: ({ node, ...props }) => <blockquote className="my-5 rounded-r-xl border-l-2 border-[#ff7a17] bg-white/[0.02] py-2 pl-4 pr-3 text-[14px] text-gray-400" {...props} />,
   table: ({ node, ...props }) => (
     <div className="my-6 overflow-x-auto rounded-xl border border-white/[0.08]">

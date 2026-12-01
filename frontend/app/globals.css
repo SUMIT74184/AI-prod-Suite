@@ -420,12 +420,6 @@
   }
 
   /* ─── Lab (marketing + auth) motion system ─── */
-  .lab-serif {
-    font-family: 'Instrument Serif', Georgia, serif;
-    font-style: italic;
-    font-weight: 400;
-    letter-spacing: -0.01em;
-  }
   .lab-grid-bg {
     background-image:
       linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),

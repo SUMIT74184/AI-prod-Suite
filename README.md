@@ -1,6 +1,6 @@
 <div align="center">
   <h1>AI Productivity Suite</h1>
-  <p><strong>A modern, high-performance AI productivity platform with 5 specialized AI-powered modules. Built with a stunning xAI-inspired dark interface, featuring a Next.js frontend and a Python/FastAPI backend powered by LangGraph.</strong></p>
+  <p><strong>A modern, high-performance AI productivity platform with 4 AI-powered modules and a shared prompt library. Built with a stunning xAI-inspired dark interface, featuring a Next.js frontend and a Python/FastAPI backend powered by LangGraph.</strong></p>
   <p>
     <a href="#features">Features</a> • 
     <a href="#tech-stack">Tech Stack</a> • 
@@ -15,7 +15,7 @@
 
 ## Features
 
-The AI Productivity Suite is divided into 5 core intelligent modules, designed to accelerate research, development, and workflow automation.
+The AI Productivity Suite is divided into 4 modules, designed to accelerate research, development, and workflow automation. Everything belongs to a workspace: you sign in with Clerk, and your conversations, documents, prompts and reviews are private to your workspace.
 
 ### 1. AI Research Assistant
 RAG-powered document analysis engine. Ingest PDFs, Word documents, YouTube transcripts, and Web URLs to chat with your data. Features structured content generation including:
@@ -28,23 +28,21 @@ Automated, multi-step code analysis powered by LangGraph.
 - Deep bug detection and optimization suggestions.
 - Real-time streaming of analysis steps.
 - Comes with a global CLI tool (`ai-reviewer`) for terminal-based reviews.
+- Reviews GitHub pull requests automatically through a GitHub App: a summary on every PR and inline comments with suggested fixes (see `docs/setup.md`).
 
-### 3. Prompt Playground
-A dedicated multi-provider prompt testing sandbox.
-- Compare models across OpenRouter and Google Gemini.
-- Version control your prompts.
-- Analyze execution metrics and performance.
-
-### 4. Web Research Agent
+### 3. Web Research Agent
 An autonomous web research assistant driven by LangGraph.
 - Automatically plans research, searches the web, reads pages, and synthesizes findings.
 - Streams live progress and intermediate insights to the UI.
 - Generates comprehensive markdown reports with citations.
 
-### 5. Workflow Automation
+### 4. Workflow Automation
 A visual, drag-and-drop workflow builder.
 - Create complex pipelines using a node catalog.
 - Connect AI models, logic gates, and custom scripts visually using React Flow.
+
+### Prompt Library
+The workspace's versioned prompts, with {{variables}}, test runs on one or several models, and latency, token and cost metrics. It will supply the presets for workflow AI steps.
 
 ---
 
@@ -58,8 +56,8 @@ The platform is built on a modern, decoupled architecture ensuring high performa
 | **Styling & UI** | Tailwind CSS 4, shadcn/ui, Base UI, React Flow, Lucide Icons |
 | **Backend** | Python 3, FastAPI, Uvicorn, Pydantic |
 | **AI & Orchestration** | LangGraph, LangChain, Google GenAI SDK |
-| **Database & Vector Store** | SQLite (Metadata & Chat History), ChromaDB (Embeddings) |
-| **Authentication** | Clerk (`@clerk/nextjs`) |
+| **Database & Vector Store** | PostgreSQL (users, workspaces, history, audit log; migrations with Alembic), ChromaDB (Embeddings) |
+| **Authentication** | Clerk (`@clerk/nextjs`); the backend verifies Clerk session tokens on every request |
 | **LLM Providers** | OpenRouter (Free/Pro models), Google Gemini |
 
 ---
@@ -177,12 +175,18 @@ pip install -r requirements.txt
 
 # Setup environment variables
 cp .env.example .env
-# Add your OpenRouter or Gemini API keys in .env
+# Add your OpenRouter or Gemini API keys and your Clerk keys in .env
+
+# Start Postgres (from the repo root) and create the tables
+docker compose -f ../docker-compose.yml up -d db
+alembic upgrade head
 
 # Start the FastAPI server
 uvicorn app.main:app --reload --port 8000
 ```
 The backend API docs will be available at [http://localhost:8000/docs](http://localhost:8000/docs).
+
+Sign-in (Clerk), importing old history and the GitHub App for pull request reviews are covered step by step in [`docs/setup.md`](./docs/setup.md).
 
 ### 4. Optional: CLI Installation
 To use the Code Reviewer globally from your terminal:

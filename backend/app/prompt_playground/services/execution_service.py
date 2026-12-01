@@ -16,11 +16,12 @@ from app.prompt_playground.utils.variable_parser import render_prompt
 from app.prompt_playground.utils.pricing import calculate_cost
 from app.prompt_playground.llm.factory import LLMAdapterFactory
 from app.prompt_playground.repositories.prompt_repository import PromptRepository
+from app.core.auth import AuthContext
 
 class ExecutionService:
 
     @staticmethod
-    async def execute_prompt(request: ExecuteRequest) -> ExecuteResponse:
+    async def execute_prompt(ctx: AuthContext, request: ExecuteRequest) -> ExecuteResponse:
         # Render variables in System and User prompt
         rendered_sys, _ = render_prompt(request.system_prompt, request.variables)
         rendered_user, _ = render_prompt(request.user_prompt, request.variables)
@@ -41,6 +42,7 @@ class ExecutionService:
         # Record run metrics in DB
         try:
             PromptRepository.record_run(
+                ctx=ctx,
                 prompt_id=request.prompt_id,
                 version_id=None,
                 provider=res.metrics.provider,
@@ -59,7 +61,7 @@ class ExecutionService:
         return res
 
     @staticmethod
-    async def compare_models(request: CompareRequest) -> CompareResponse:
+    async def compare_models(ctx: AuthContext, request: CompareRequest) -> CompareResponse:
         """
         Executes a single prompt against multiple models concurrently using asyncio.gather().
         """
@@ -76,6 +78,7 @@ class ExecutionService:
             # Record run metrics
             try:
                 PromptRepository.record_run(
+                    ctx=ctx,
                     prompt_id=request.prompt_id,
                     version_id=None,
                     provider=res.metrics.provider,
@@ -99,7 +102,7 @@ class ExecutionService:
         return CompareResponse(results=list(results))
 
     @staticmethod
-    async def stream_prompt(request: ExecuteRequest) -> AsyncGenerator[str, None]:
+    async def stream_prompt(ctx: AuthContext, request: ExecuteRequest) -> AsyncGenerator[str, None]:
         """
         Streams prompt completion via SSE events.
         Yields token chunks and a final metrics event.
@@ -144,6 +147,7 @@ class ExecutionService:
             # Record run in DB
             try:
                 PromptRepository.record_run(
+                    ctx=ctx,
                     prompt_id=request.prompt_id,
                     version_id=None,
                     provider=request.llm_config.provider,

@@ -35,7 +35,7 @@ function LabNotes() {
         </div>
       </div>
       <p key={i} className="lab-line-in text-[17px] leading-relaxed tracking-tight text-gray-200">
-        <span className="lab-serif text-[20px] text-[#ffc285]">“</span>
+        <span className="text-[20px] text-[#ffc285]">“</span>
         {note.t}
       </p>
     </div>

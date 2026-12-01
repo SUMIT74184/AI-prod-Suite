@@ -62,8 +62,8 @@ export function AgentGraph({ step, labels = true, className }: { step: number; l
       <defs>
         <radialGradient id="ao-core" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stopColor="#ff7a17" stopOpacity="0.55" />
-          <stop offset="60%" stopColor="#7c3aed" stopOpacity="0.15" />
-          <stop offset="100%" stopColor="#7c3aed" stopOpacity="0" />
+          <stop offset="60%" stopColor="#ff7a17" stopOpacity="0.08" />
+          <stop offset="100%" stopColor="#ff7a17" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="ao-edge-active" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor="#ffc285" />

@@ -67,7 +67,7 @@ export function ModuleHeader({
             <MonoLabel index={index}>{section}</MonoLabel>
             <h1 className="mt-1.5 truncate text-[21px] leading-tight tracking-[-0.02em] text-white">
               {title}
-              {accent && <span className="lab-serif pl-1.5 text-[1.08em] text-[#ffc285]">{accent}</span>}
+              {accent && <span className="pl-1.5 text-[#ffc285]">{accent}</span>}
             </h1>
             {description && <p className="mt-1 truncate text-[13px] text-gray-500">{description}</p>}
           </div>
@@ -115,7 +115,7 @@ export function EmptyState({
       </div>
       <h2 className="relative text-[22px] tracking-[-0.02em] text-white">
         {title}
-        {accent && <span className="lab-serif pl-1.5 text-[1.08em] text-gray-400">{accent}</span>}
+        {accent && <span className="pl-1.5 text-gray-400">{accent}</span>}
       </h2>
       {body && <p className="relative mt-2.5 max-w-md text-[14px] leading-relaxed text-gray-500">{body}</p>}
       {children && <div className="relative mt-6">{children}</div>}

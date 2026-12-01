@@ -28,11 +28,14 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app.web_research_agent.runner import run_agent, stream_agent
+from app.core.auth import AuthContext, audit, require_role
+from app.core.database import claim_or_404, save_exchange
+from app.notifications import service as notifications
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +64,8 @@ class WebResearchResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 @router.post("/run", response_model=WebResearchResponse)
-def run_web_research(request: WebResearchRequest) -> WebResearchResponse:
+def run_web_research(request: WebResearchRequest,
+                     ctx: AuthContext = Depends(require_role("editor"))) -> WebResearchResponse:
     """
     Run the full Web Research Agent and return the complete result.
 
@@ -72,8 +76,12 @@ def run_web_research(request: WebResearchRequest) -> WebResearchResponse:
     Use the /stream endpoint if you want real-time progress updates.
     """
     logger.info("Web research requested: '%s'", request.query)
+    audit(ctx, "web_research.run", details={"query": request.query[:200]})
 
     final_state = run_agent(request.query)
+    if final_state.get("report") and not final_state.get("error"):
+        notifications.web_research_finished(ctx.workspace_id, request.query, len(final_state.get("sources") or []),
+                                            ctx.name or ctx.email, None)
 
     return WebResearchResponse(
         report=final_state.get("report", ""),
@@ -93,8 +101,8 @@ def run_web_research(request: WebResearchRequest) -> WebResearchResponse:
 async def stream_web_research(
     query: str,
     session_id: Optional[str] = None,
-    user_id: str = "demo-user",
-    module: str = "web-research-agent"
+    module: str = "web-research-agent",
+    ctx: AuthContext = Depends(require_role("editor")),
 ) -> StreamingResponse:
     """
     Run the Web Research Agent and stream progress updates via SSE.
@@ -111,7 +119,6 @@ async def stream_web_research(
     Query parameter:
         query: The research topic (URL-encoded string)
         session_id: Optional UUID to save the conversation history
-        user_id: User identifier for DB saving
         module: Module name for DB saving
 
     Note: The final report is NOT included in stream events (too large).
@@ -119,6 +126,10 @@ async def stream_web_research(
     the full report, OR we store it server-side (future enhancement).
     """
     logger.info("SSE stream requested for query: '%s', session_id: %s", query, session_id)
+    title = query[:40] + ("..." if len(query) > 40 else "")
+    if session_id:
+        claim_or_404(ctx, session_id, title, module)
+    audit(ctx, "web_research.run", "conversation", session_id, {"query": query[:200]})
 
     async def event_generator():
         q = asyncio.Queue()
@@ -154,18 +165,15 @@ async def stream_web_research(
                     # Stream finished successfully, save to DB
                     if session_id and final_result_data:
                         try:
-                            from app.core.database import get_session, create_session, add_message
-                            db_session = get_session(session_id)
-                            if not db_session:
-                                title = query[:40] + ("..." if len(query) > 40 else "")
-                                create_session(session_id, user_id, title, module)
-                            
-                            add_message(session_id, "user", query)
-                            # Serialize the final data (report, sources, sub_queries, iteration) as JSON
-                            # so the frontend can reconstruct the state
-                            add_message(session_id, "assistant", json.dumps(final_result_data))
+                            # The final data (report, sources, sub_queries, iteration) is stored
+                            # as JSON so the frontend can rebuild the page from history
+                            save_exchange(ctx, session_id, title, module, query, json.dumps(final_result_data))
                         except Exception as exc:
                             logger.error("Failed to persist web research to DB: %s", exc)
+                    if final_result_data.get("report") and not final_result_data.get("error"):
+                        notifications.web_research_finished(
+                            ctx.workspace_id, query, len(final_result_data.get("sources") or []),
+                            ctx.name or ctx.email, session_id)
                     break
                 
                 if isinstance(item, Exception):

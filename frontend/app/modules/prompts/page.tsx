@@ -21,8 +21,8 @@ import { Loader2, Copy, Save, Search, Play, Settings2, History, Code2, Plus, Tra
 import { cn } from '@/lib/utils'
 import { ModuleHeader, MonoLabel, StatusDot, Kbd, ui } from '@/components/workspace/kit'
 import { SegmentTabs } from '@/components/workspace/review-report'
+import { apiFetch } from '@/lib/api'
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || ''
 
 interface SavedPrompt {
   id: string
@@ -63,7 +63,7 @@ const PROVIDERS = [
   ] },
 ]
 
-export default function PromptPlaygroundPage() {
+export default function PromptLibraryPage() {
   const [prompts, setPrompts] = useState<SavedPrompt[]>([])
   const [activePromptId, setActivePromptId] = useState<string | null>(null)
   const [promptName, setPromptName] = useState<string>('Untitled Prompt')
@@ -134,7 +134,7 @@ export default function PromptPlaygroundPage() {
   const fetchPrompts = async () => {
     try {
       setLoadingPrompts(true)
-      const res = await fetch(`${API_BASE_URL}/api/py/prompt-playground/prompts`)
+      const res = await apiFetch(`/api/py/prompt-playground/prompts`)
       if (res.ok) {
         const data = await res.json()
         setPrompts(data)
@@ -153,9 +153,9 @@ export default function PromptPlaygroundPage() {
     try {
       const useFilter = filterByPrompt ?? historyFilterByPrompt
       const url = useFilter && activePromptId
-        ? `${API_BASE_URL}/api/py/prompt-playground/history?prompt_id=${activePromptId}`
-        : `${API_BASE_URL}/api/py/prompt-playground/history`
-      const res = await fetch(url)
+        ? `/api/py/prompt-playground/history?prompt_id=${activePromptId}`
+        : `/api/py/prompt-playground/history`
+      const res = await apiFetch(url)
       if (res.ok) {
         const data = await res.json()
         setHistory(data)
@@ -200,7 +200,7 @@ export default function PromptPlaygroundPage() {
     e.stopPropagation()
     if (!confirm('Delete this prompt and all its versions?')) return
     try {
-      const res = await fetch(`${API_BASE_URL}/api/py/prompt-playground/prompts/${promptId}`, {
+      const res = await apiFetch(`/api/py/prompt-playground/prompts/${promptId}`, {
         method: 'DELETE'
       })
       if (res.ok) {
@@ -216,7 +216,7 @@ export default function PromptPlaygroundPage() {
 
   const handleUpdatePromptMeta = async (promptId: string, updates: { name?: string; section?: string; tags?: string[]; is_favorite?: boolean }) => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/py/prompt-playground/prompts/${promptId}`, {
+      const res = await apiFetch(`/api/py/prompt-playground/prompts/${promptId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updates)
@@ -235,7 +235,7 @@ export default function PromptPlaygroundPage() {
   const handleClonePrompt = async () => {
     if (!activePromptId) return
     try {
-      const res = await fetch(`${API_BASE_URL}/api/py/prompt-playground/prompts`, {
+      const res = await apiFetch(`/api/py/prompt-playground/prompts`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -275,7 +275,7 @@ export default function PromptPlaygroundPage() {
   const handleSavePrompt = async () => {
     try {
       if (activePromptId) {
-        const res = await fetch(`${API_BASE_URL}/api/py/prompt-playground/prompts/${activePromptId}/versions`, {
+        const res = await apiFetch(`/api/py/prompt-playground/prompts/${activePromptId}/versions`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -290,7 +290,7 @@ export default function PromptPlaygroundPage() {
           showToast('Version saved', 'success')
         }
       } else {
-        const res = await fetch(`${API_BASE_URL}/api/py/prompt-playground/prompts`, {
+        const res = await apiFetch(`/api/py/prompt-playground/prompts`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -338,7 +338,7 @@ export default function PromptPlaygroundPage() {
           }
         }
 
-        const res = await fetch(`${API_BASE_URL}/api/py/prompt-playground/stream`, {
+        const res = await apiFetch(`/api/py/prompt-playground/stream`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
@@ -405,7 +405,7 @@ export default function PromptPlaygroundPage() {
           ]
         }
 
-        const res = await fetch(`${API_BASE_URL}/api/py/prompt-playground/compare`, {
+        const res = await apiFetch(`/api/py/prompt-playground/compare`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
@@ -486,10 +486,10 @@ export default function PromptPlaygroundPage() {
 
       <ModuleHeader
         index="M.03"
-        section="Prompting"
+        section="Library"
         title="Prompt"
-        accent="Playground"
-        description="Version, compare and benchmark prompts across providers"
+        accent="Library"
+        description="Your workspace's versioned prompts. Test them on a model before you use them"
         actions={
           <>
             <span className="hidden items-center gap-1.5 text-[11px] text-gray-500 xl:flex">
@@ -617,7 +617,7 @@ export default function PromptPlaygroundPage() {
           </div>
         </div>
 
-        {/* CENTER PANEL: Playground */}
+        {/* CENTER PANEL: editor and test runs */}
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Prompt toolbar */}
           <div className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-white/[0.06] px-6">

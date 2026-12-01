@@ -8,6 +8,7 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import { Markdown, extractHeadings } from '@/components/workspace/markdown'
 import { ModuleHeader, MonoLabel, StatusDot, Kbd, ui } from '@/components/workspace/kit'
 import { SegmentTabs } from '@/components/workspace/review-report'
+import { apiFetch } from '@/lib/api'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -81,7 +82,7 @@ function WebResearchAgentContent() {
     if (sessionId) {
       const fetchSession = async () => {
         try {
-          const res = await fetch(`http://localhost:8000/api/py/conversations/${sessionId}`)
+          const res = await apiFetch(`/api/py/conversations/${sessionId}`)
           if (res.ok) {
             const data = await res.json()
             if (data.messages && data.messages.length >= 2) {
@@ -178,7 +179,7 @@ function WebResearchAgentContent() {
       // Single SSE stream — runs the agent ONCE.
       // The final "complete" event carries the full report + sources.
       const streamUrl = `/api/py/web-research/stream?query=${encodeURIComponent(query)}&session_id=${currentSessionId}`
-      const response = await fetch(streamUrl, { 
+      const response = await apiFetch(streamUrl, { 
         headers: {
           'Accept': 'text/event-stream',
         },
@@ -359,7 +360,7 @@ function WebResearchAgentContent() {
             <div className="lab-enter">
               <MonoLabel index="◆">Deep research</MonoLabel>
               <h2 className="mt-4 text-[40px] leading-[1.05] tracking-[-0.035em] text-white">
-                What should the agents <span className="lab-serif lab-accent-gradient pr-1">look into?</span>
+                What should the agents <span className="text-[#ffc285]">look into?</span>
               </h2>
               <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-gray-400">
                 The LangGraph agent will plan, search, read pages, analyze, and write a comprehensive report automatically.
@@ -564,7 +565,7 @@ function WebResearchAgentContent() {
               {isResearching && !result && (
                 <div className="mx-auto max-w-2xl px-6 py-8">
                   <p className="mb-8 text-[22px] leading-snug tracking-[-0.02em] text-white">
-                    Researching <span className="lab-serif text-[#ffc285]">“{query}”</span>
+                    Researching <span className="text-[#ffc285]">“{query}”</span>
                   </p>
 
                   <ol className="relative space-y-4 border-l border-white/[0.07] pl-6">
@@ -645,7 +646,7 @@ function WebResearchAgentContent() {
                     <div className="mb-8 border-b border-white/[0.06] pb-6">
                       <MonoLabel index="◆">Research report</MonoLabel>
                       <p className="mt-3 text-[13px] text-gray-500">
-                        Answering <span className="lab-serif text-[15px] text-gray-300">“{query}”</span>
+                        Answering <span className="text-[15px] text-gray-300">“{query}”</span>
                       </p>
                       <div className="mt-4 flex flex-wrap gap-1.5">
                         <span className={ui.chip}><Globe className="h-3 w-3 text-[#ffc285]" />{result.sources.length} sources</span>

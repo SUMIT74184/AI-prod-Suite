@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 # CLI sessions waiting for files. The graph state itself lives in the LangGraph
 # checkpointer under thread_id = session id; this only tracks age and in-flight resumes.
 SESSION_TTL_S = 30 * 60
-_sessions: Dict[str, float] = {}   # session id -> created at
+_sessions: Dict[str, Tuple[float, str]] = {}   # session id -> (created at, owner user id)
 _resuming: set = set()
 _sessions_lock = threading.Lock()
 
@@ -40,7 +40,7 @@ def _purge_stale_sessions() -> None:
     """Drop sessions whose CLI never sent the files back."""
     now = time.time()
     with _sessions_lock:
-        stale = [sid for sid, created in _sessions.items() if now - created > SESSION_TTL_S]
+        stale = [sid for sid, (created, _) in _sessions.items() if now - created > SESSION_TTL_S]
     for sid in stale:
         logger.info("Dropping abandoned CLI review session %s", sid)
         _end_session(sid)
@@ -69,7 +69,7 @@ def run_review(git_diff: str, repo_name: str = "unknown") -> ReviewState:
         return state
 
 
-def start_cli_review(git_diff: str, repo_name: str = "unknown") -> Tuple[str, ReviewState]:
+def start_cli_review(git_diff: str, repo_name: str = "unknown", owner: str = "") -> Tuple[str, ReviewState]:
     """
     Start a CLI review in its own session. Returns (session_id, state).
 
@@ -79,7 +79,7 @@ def start_cli_review(git_diff: str, repo_name: str = "unknown") -> Tuple[str, Re
     _purge_stale_sessions()
     session_id = str(uuid.uuid4())
     with _sessions_lock:
-        _sessions[session_id] = time.time()
+        _sessions[session_id] = (time.time(), owner)
     logger.info("Starting CLI review session %s for %s", session_id, repo_name)
 
     try:
@@ -93,17 +93,18 @@ def start_cli_review(git_diff: str, repo_name: str = "unknown") -> Tuple[str, Re
         return session_id, state
 
 
-def handle_tool_response(session_id: str, tool_results: Dict[str, Any]) -> ReviewState:
+def handle_tool_response(session_id: str, tool_results: Dict[str, Any], owner: str = "") -> ReviewState:
     """
     Resume a paused CLI session with the tool results (keyed by tool call id).
     The graph carries on from await_tools; it does not start over.
 
     Raises:
-        ValueError if the session is unknown, expired, not waiting, or already resuming.
+        ValueError if the session is unknown, someone else's, expired, not waiting, or already resuming.
     """
     logger.info("Resuming CLI review session %s", session_id)
     with _sessions_lock:
-        if session_id not in _sessions:
+        # Another user's session looks the same as a missing one
+        if session_id not in _sessions or _sessions[session_id][1] != owner:
             raise ValueError("Session not found or expired.")
         if session_id in _resuming:
             raise ValueError("Session is already being resumed.")

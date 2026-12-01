@@ -13,6 +13,7 @@ import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { ModuleHeader, EmptyState, MonoLabel, ui } from '@/components/workspace/kit'
 import { PipelineTracker, HealthGauge, SeverityStrip, KpiTile, SegmentTabs, FindingCard, ReportSection, ReportPlaceholder } from '@/components/workspace/review-report'
+import { apiFetch } from '@/lib/api'
 
 // The backend returns one findings list. Security findings get their own tab;
 // bug, performance, architecture and quality findings share the Bugs tab.
@@ -56,7 +57,7 @@ function GitIntegrationsContent() {
     if (sessionId) {
       const fetchSession = async () => {
         try {
-          const res = await fetch(`http://localhost:8000/api/py/conversations/${sessionId}`)
+          const res = await apiFetch(`/api/py/conversations/${sessionId}`)
           if (res.ok) {
             const data = await res.json()
             if (data.messages && data.messages.length >= 2) {
@@ -129,7 +130,7 @@ function GitIntegrationsContent() {
       router.push(`/modules/code-reviewer/integrations?sessionId=${newSessionId}`);
       
       // The access token goes in a POST body: in a URL it ends up in server, proxy and browser history logs
-      const jobRes = await fetch('/api/py/code-review/repo-jobs', {
+      const jobRes = await apiFetch('/api/py/code-review/repo-jobs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -359,7 +360,7 @@ function GitIntegrationsContent() {
                 </span>
                 <MonoLabel index="01">Connect</MonoLabel>
                 <h2 className="mt-2 text-[24px] tracking-[-0.02em] text-white">
-                  Connect <span className="lab-serif text-[#ffc285]">GitHub</span>
+                  Connect <span className="text-[#ffc285]">GitHub</span>
                 </h2>
                 <p className="mb-8 mt-2 text-[13.5px] leading-relaxed text-gray-500">
                   Authenticate to securely review your private and public repositories. We only request read access.

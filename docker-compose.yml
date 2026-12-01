@@ -1,0 +1,24 @@
+# Local development services.
+#   docker compose up -d db
+# Postgres listens on localhost:5433 so it does not clash with a system Postgres on 5432.
+# The password here is for local development only; production sets its own.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: prodsuite
+      POSTGRES_USER: prodsuite
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-prodsuite_dev}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prodsuite -d prodsuite"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

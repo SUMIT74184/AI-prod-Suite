@@ -6,6 +6,12 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  async redirects() {
+    return [
+      // The Prompt Playground became the Prompt Library
+      { source: "/modules/prompt-playground", destination: "/modules/prompts", permanent: false },
+    ];
+  },
   async rewrites() {
     return [
       {

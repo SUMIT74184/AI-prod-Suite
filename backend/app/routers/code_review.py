@@ -9,7 +9,7 @@ Endpoints:
         Returns: Full review result (blocking)
 
     POST /api/py/code-review/jobs
-        Body:    { "code": "...", "session_id": "...", "user_id": "...", "module": "..." }
+        Body:    { "code": "...", "session_id": "...", "module": "..." }
         Returns: { "job_id": "..." }
 
     GET  /api/py/code-review/jobs/{job_id}/stream
@@ -35,12 +35,14 @@ import logging
 import threading
 from typing import Optional, List
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app.code_review_agent.runner import run_review, stream_review
 from app.services.git_fetcher import GitFetcher
+from app.core.auth import AuthContext, audit, require_role
+from app.core.database import claim_or_404, save_exchange
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +60,6 @@ class CodeReviewRequest(BaseModel):
 class ReviewJobRequest(BaseModel):
     code: str
     session_id: Optional[str] = None
-    user_id: str = "demo-user"
     module: str = "code-reviewer"
 
 
@@ -66,7 +67,6 @@ class RepoJobRequest(BaseModel):
     url: str
     token: Optional[str] = None   # in the body, never the URL, so it stays out of logs and history
     session_id: Optional[str] = None
-    user_id: str = "demo-user"
     module: str = "code-reviewer"
 
 
@@ -74,30 +74,34 @@ class RepoJobRequest(BaseModel):
 # worker process (same as the CLI session store).
 MAX_SNIPPET_BYTES = 150_000   # same budget as a repo review prompt
 JOB_TTL_S = 300
-_pending_jobs: dict[str, tuple[float, BaseModel]] = {}
+_pending_jobs: dict[str, tuple[float, BaseModel, AuthContext]] = {}
 _jobs_lock = threading.Lock()
 
 
-def _store_job(req: BaseModel) -> str:
+def _store_job(req: BaseModel, ctx: AuthContext) -> str:
     job_id = str(uuid.uuid4())
     now = time.time()
     with _jobs_lock:
         # Drop jobs whose stream was never opened
-        for stale in [j for j, (t, _) in _pending_jobs.items() if now - t > JOB_TTL_S]:
+        for stale in [j for j, (t, _, _) in _pending_jobs.items() if now - t > JOB_TTL_S]:
             del _pending_jobs[stale]
-        _pending_jobs[job_id] = (now, req)
+        _pending_jobs[job_id] = (now, req, ctx)
     return job_id
 
 
-def _take_job(job_id: str, kind: type):
-    """Remove and return a job of the given type, or None if missing, expired or the wrong kind."""
+def _take_job(job_id: str, kind: type, ctx: AuthContext):
+    """Remove and return (request, ctx it was created with) for a job of the given type started
+    by this user, or None if missing, expired, the wrong kind, or someone else's.
+
+    The stream is often opened with EventSource, which can't send X-Workspace-Id, so the
+    stream's own ctx may name the personal workspace; results are saved with the job's ctx."""
     with _jobs_lock:
         entry = _pending_jobs.get(job_id)
-        if entry is None or not isinstance(entry[1], kind):
+        if entry is None or not isinstance(entry[1], kind) or entry[2].user_id != ctx.user_id:
             return None
         del _pending_jobs[job_id]
-    created, req = entry
-    return req if time.time() - created <= JOB_TTL_S else None
+    created, req, job_ctx = entry
+    return (req, job_ctx) if time.time() - created <= JOB_TTL_S else None
 
 
 def _job_not_found() -> StreamingResponse:
@@ -140,7 +144,8 @@ class CodeReviewResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 @router.post("/run", response_model=CodeReviewResponse)
-def run_code_review(request: CodeReviewRequest) -> CodeReviewResponse:
+def run_code_review(request: CodeReviewRequest,
+                    ctx: AuthContext = Depends(require_role("editor"))) -> CodeReviewResponse:
     """
     Run the full Code Review Agent and return the complete result.
 
@@ -151,6 +156,7 @@ def run_code_review(request: CodeReviewRequest) -> CodeReviewResponse:
     Use the /stream endpoint if you want real-time progress updates.
     """
     logger.info("Code review requested (%d chars)", len(request.code))
+    audit(ctx, "code_review.run", details={"chars": len(request.code), "source": "run"})
 
     final_state = run_review(request.code, repo_name="web-ui-snippet")
 
@@ -179,7 +185,7 @@ def run_code_review(request: CodeReviewRequest) -> CodeReviewResponse:
 # ---------------------------------------------------------------------------
 
 @router.post("/jobs")
-def create_review_job(req: ReviewJobRequest) -> dict:
+def create_review_job(req: ReviewJobRequest, ctx: AuthContext = Depends(require_role("editor"))) -> dict:
     """Store the snippet and return a job id; the browser then opens the stream for it."""
     if not req.code.strip():
         raise HTTPException(status_code=400, detail="Please enter code to review.")
@@ -190,13 +196,17 @@ def create_review_job(req: ReviewJobRequest) -> dict:
             detail=f"Code is {size // 1000} KB; the limit is {MAX_SNIPPET_BYTES // 1000} KB. Review a smaller part.",
         )
 
-    job_id = _store_job(req)
+    if req.session_id:
+        claim_or_404(ctx, req.session_id, "Snippet Review", req.module)
+    job_id = _store_job(req, ctx)
+    audit(ctx, "code_review.run", "conversation", req.session_id, {"bytes": size, "source": "snippet"})
     logger.info("Created code review job %s (%d bytes)", job_id, size)
     return {"job_id": job_id}
 
 
 @router.get("/jobs/{job_id}/stream")
-def stream_code_review(job_id: str, request: Request) -> StreamingResponse:
+def stream_code_review(job_id: str, request: Request,
+                       ctx: AuthContext = Depends(require_role("editor"))) -> StreamingResponse:
     """
     Run the Code Review Agent for a job created by POST /jobs and stream
     progress updates via SSE. Each job can be streamed once.
@@ -208,11 +218,12 @@ def stream_code_review(job_id: str, request: Request) -> StreamingResponse:
     The final "complete" event includes the full review result so the
     frontend does NOT need a second /run call.
     """
-    req = _take_job(job_id, ReviewJobRequest)
-    if req is None:
+    job = _take_job(job_id, ReviewJobRequest, ctx)
+    if job is None:
         return _job_not_found()
+    req, ctx = job
 
-    code, session_id, user_id, module = req.code, req.session_id, req.user_id, req.module
+    code, session_id, module = req.code, req.session_id, req.module
     logger.info("SSE stream opened for code review job %s (%d chars)", job_id, len(code))
 
     async def event_generator():
@@ -238,14 +249,7 @@ def stream_code_review(job_id: str, request: Request) -> StreamingResponse:
 
                 if session_id and final_result_data:
                     try:
-                        from app.core.database import get_session, create_session, add_message
-                        db_session = get_session(session_id)
-                        if not db_session:
-                            title = "Snippet Review"
-                            create_session(session_id, user_id, title, module)
-                        
-                        add_message(session_id, "user", code)
-                        add_message(session_id, "assistant", json.dumps(final_result_data))
+                        save_exchange(ctx, session_id, "Snippet Review", module, code, json.dumps(final_result_data))
                     except Exception as exc:
                         logger.error("Failed to persist code review to DB: %s", exc)
 
@@ -298,26 +302,31 @@ def stream_code_review(job_id: str, request: Request) -> StreamingResponse:
 # ---------------------------------------------------------------------------
 
 @router.post("/repo-jobs")
-def create_repo_review_job(req: RepoJobRequest) -> dict:
+def create_repo_review_job(req: RepoJobRequest, ctx: AuthContext = Depends(require_role("editor"))) -> dict:
     """Store the repo URL and access token; the browser then opens the stream for the job id."""
     if not req.url.strip():
         raise HTTPException(status_code=400, detail="Please choose a repository to review.")
-    job_id = _store_job(req)
+    if req.session_id:
+        claim_or_404(ctx, req.session_id, f"Repo: {req.url.rstrip('/').split('/')[-1]}", req.module)
+    job_id = _store_job(req, ctx)
+    audit(ctx, "code_review.run", "conversation", req.session_id, {"repo": req.url, "source": "repo"})
     logger.info("Created repo review job %s for %s", job_id, req.url)
     return {"job_id": job_id}
 
 
 @router.get("/repo-jobs/{job_id}/stream")
-def stream_repo_review(job_id: str, request: Request) -> StreamingResponse:
+def stream_repo_review(job_id: str, request: Request,
+                       ctx: AuthContext = Depends(require_role("editor"))) -> StreamingResponse:
     """
     Clones the repository for a job created by POST /repo-jobs, extracts source
     files, and streams the review progress. Each job can be streamed once.
     """
-    req = _take_job(job_id, RepoJobRequest)
-    if req is None:
+    job = _take_job(job_id, RepoJobRequest, ctx)
+    if job is None:
         return _job_not_found()
+    req, ctx = job
 
-    url, token, session_id, user_id, module = req.url, req.token, req.session_id, req.user_id, req.module
+    url, token, session_id, module = req.url, req.token, req.session_id, req.module
     logger.info("SSE stream opened for repo review job %s: %s", job_id, url)
 
     async def event_generator():
@@ -374,14 +383,8 @@ def stream_repo_review(job_id: str, request: Request) -> StreamingResponse:
                     
                 if session_id and final_result_data:
                     try:
-                        from app.core.database import get_session, create_session, add_message
-                        db_session = get_session(session_id)
-                        if not db_session:
-                            title = f"Repo: {url.split('/')[-1]}"
-                            create_session(session_id, user_id, title, module)
-                        
-                        add_message(session_id, "user", url)
-                        add_message(session_id, "assistant", json.dumps(final_result_data))
+                        save_exchange(ctx, session_id, f"Repo: {url.rstrip('/').split('/')[-1]}", module,
+                                      url, json.dumps(final_result_data))
                     except Exception as exc:
                         logger.error("Failed to persist repo code review to DB: %s", exc)
                         

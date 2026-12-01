@@ -102,7 +102,7 @@ export default function CodeReviewerDocsPage() {
           <div className="lab-enter mb-12">
             <SectionTitle index="CLI">Documentation</SectionTitle>
             <h1 className="text-[44px] leading-[1.04] tracking-[-0.035em] text-white">
-              AI Code Reviewer <span className="lab-serif lab-accent-gradient pr-1">CLI</span>
+              AI Code Reviewer <span className="text-[#ffc285]">CLI</span>
             </h1>
             <p className="mt-5 max-w-lg text-[16px] leading-relaxed text-gray-400">
               Review code directly from your terminal — single files or entire directories, powered by Gemini.
@@ -190,7 +190,7 @@ export default function CodeReviewerDocsPage() {
               <div>
                 <div className="mb-2 flex items-center gap-2.5">
                   <ChevronRight className="h-4 w-4 text-[#ffc285]" />
-                  <h3 className="text-[16px] tracking-tight text-white">Filter by file extensions <span className="lab-serif text-gray-500">(optional)</span></h3>
+                  <h3 className="text-[16px] tracking-tight text-white">Filter by file extensions <span className="text-gray-500">(optional)</span></h3>
                 </div>
                 <CopyBlock code={`ai-reviewer dir ./backend --extensions .py,.mjs --output python-review.md`} />
               </div>
@@ -231,7 +231,7 @@ export default function CodeReviewerDocsPage() {
           {/* Bottom CTA */}
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-gradient-to-br from-[#ff7a17]/[0.08] via-transparent to-transparent p-6">
             <p className="text-[18px] tracking-tight text-white">
-              Ready to start <span className="lab-serif text-[#ffc285]">reviewing?</span>
+              Ready to start <span className="text-[#ffc285]">reviewing?</span>
             </p>
             <Link href="/modules/code-reviewer" className="group inline-flex items-center gap-2 rounded-full bg-white px-5 py-2 text-[13.5px] text-black transition-all hover:bg-[#ffc285]">
               Open Code Reviewer
