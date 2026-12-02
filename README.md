@@ -1,6 +1,24 @@
+<div align="center">
+
 # AI Productivity Suite
 
-A multi-tenant platform of AI-powered tools for research, code review, web research and workflow automation. A Next.js frontend talks to a FastAPI backend that runs LangGraph agents, a RAG pipeline and a server-side workflow engine. All data is scoped to a workspace.
+**Research, review, automate. One workspace-scoped platform for AI-powered work.**
+
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?logo=langchain&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![Clerk](https://img.shields.io/badge/Auth-Clerk-6C47FF?logo=clerk&logoColor=white)
+
+[Modules](#modules) · [Architecture](#architecture) · [Quick start](#quick-start) · [Configuration](#configuration) · [Guides](#guides) · [Testing](#testing)
+
+</div>
+
+---
+
+A Next.js frontend talks to a FastAPI backend that runs LangGraph agents, a RAG pipeline and a server-side workflow engine. All data is scoped to a workspace.
 
 ## Contents
 
@@ -26,11 +44,11 @@ A multi-tenant platform of AI-powered tools for research, code review, web resea
 
 | Module | Description |
 |--------|-------------|
-| **Research Assistant** | RAG over PDFs, Word documents, YouTube transcripts and web URLs. Chat with the sources and generate summaries, flashcards, quizzes and mind maps. |
-| **Code Reviewer** | Multi-agent code review on LangGraph with streamed progress. Available in the UI, as the `lumina` CLI, and as a GitHub App that reviews pull requests. |
-| **Web Research Agent** | Autonomous LangGraph agent that plans, searches, reads pages and writes a cited markdown report, streaming progress as it works. |
-| **Workflow Automation** | Visual builder (React Flow) backed by a server-side engine. Triggers: manual, document upload, webhook, schedule. Steps: AI, conditions, transforms, HTTP, email, workspace tables, PDF/result output. |
-| **Prompt Library** | Versioned prompts with `{{variables}}`, test runs across models, and latency, token and cost metrics. |
+| 📚 **Research Assistant** | RAG over PDFs, Word documents, YouTube transcripts and web URLs. Chat with the sources and generate summaries, flashcards, quizzes and mind maps. |
+| 🔍 **Code Reviewer** | Multi-agent code review on LangGraph with streamed progress. Available in the UI, as the `lumina` CLI, and as a GitHub App that reviews pull requests. |
+| 🌐 **Web Research Agent** | Autonomous LangGraph agent that plans, searches, reads pages and writes a cited markdown report, streaming progress as it works. |
+| ⚙️ **Workflow Automation** | Visual builder (React Flow) backed by a server-side engine. Triggers: manual, document upload, webhook, schedule. Steps: AI, conditions, transforms, HTTP, email, workspace tables, PDF/result output. |
+| 🧩 **Prompt Library** | Versioned prompts with `{{variables}}`, test runs across models, and latency, token and cost metrics. |
 
 Authentication, workspaces, usage tracking and model selection are shared by all modules.
 
@@ -192,7 +210,8 @@ Open <http://localhost:3000>, sign up, and you land in a personal workspace. `GE
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk publishable key |
 | `CLERK_SECRET_KEY` | Clerk secret key |
 
-Without valid Clerk keys every API call returns `503` and pages fail with "Publishable key not valid".
+> [!WARNING]
+> Without valid Clerk keys every API call returns `503` and pages fail with "Publishable key not valid".
 
 ## Guides
 
@@ -212,7 +231,9 @@ Each workspace configures models in **Settings → AI models**.
 - **Fallback:** when enabled, a request whose key is rejected, out of credit, rate limited or whose provider is down is retried on the included models. Wrong model names and bad requests still fail.
 - **Custom endpoints** must be public `https` URLs, re-validated on every call to prevent access to internal networks.
 - **Embeddings** for document indexing use the workspace's Gemini key if present, otherwise the server's `GEMINI_API_KEY`.
-- Claude Pro/Max and ChatGPT subscriptions cannot be used; providers only allow API keys in third-party apps.
+
+> [!NOTE]
+> Claude Pro/Max and ChatGPT subscriptions cannot be used; providers only allow API keys in third-party apps.
 
 ### Team workspaces
 
@@ -255,7 +276,10 @@ The app is created from within the product.
 npx smee-client --url https://smee.io/YOUR_CHANNEL --target http://localhost:8000/api/py/github/webhook
 ```
 
-**Environment-based configuration.** For deployments where configuration must live in the environment, register the app manually at <https://github.com/settings/apps/new> with permissions *Pull requests: Read and write*, *Contents: Read-only*, *Metadata: Read-only*, event *Pull request*, *Request user authorization (OAuth) during installation* enabled, and callback URL `<site>/modules/code-reviewer/github`. Then set:
+<details>
+<summary><b>Environment-based configuration</b></summary>
+
+ For deployments where configuration must live in the environment, register the app manually at <https://github.com/settings/apps/new> with permissions *Pull requests: Read and write*, *Contents: Read-only*, *Metadata: Read-only*, event *Pull request*, *Request user authorization (OAuth) during installation* enabled, and callback URL `<site>/modules/code-reviewer/github`. Then set:
 
 ```
 GITHUB_APP_ID=
@@ -268,6 +292,8 @@ GITHUB_MAX_REVIEWS_PER_HOUR=30
 ```
 
 When `GITHUB_APP_ID` is set, these variables take precedence and in-app setup is disabled.
+
+</details>
 
 **Review behavior**
 
@@ -284,7 +310,10 @@ When `GITHUB_APP_ID` is set, these variables take precedence and in-app setup is
 
 ### `lumina` CLI
 
-Terminal interface to the Code Reviewer. Requires migration `0009` (`alembic upgrade head`).
+Terminal interface to the Code Reviewer.
+
+> [!IMPORTANT]
+> Requires migration `0009` (`alembic upgrade head`).
 
 ```bash
 cd frontend && pnpm install && npm link
@@ -317,26 +346,27 @@ python -m scripts.import_sqlite --owner user_XXXX
 
 ## Workflow engine status
 
-Based on a source review (2026-12-02), not a new end-to-end test run.
+> [!NOTE]
+> Based on a source review (2026-12-02), not a new end-to-end test run.
 
-**Implemented**
+### ✅ Implemented
 - Workspace-isolated drafts and immutable published versions; graph validation; DAG execution with parallel branches
 - Live step events (SSE), retries, timeouts, cancellation, retry-from-failed-step, run-from-step
 - Leases and crash recovery; PostgreSQL multi-worker queue (`FOR UPDATE SKIP LOCKED`)
 - Encrypted secrets (`{{secrets.NAME}}`), webhook and cron triggers, conditions
 - AI, HTTP, email, data-table and PDF/output blocks
 
-**Pending**
+### 🚧 Pending
 - For-each loops with concurrency limits
 - Human approval steps
 - Sub-workflows and code-review / web-research agent blocks
 - Sandboxed script blocks
 - Template gallery
 
-**Not yet verified**
+### ⚠️ Not yet verified
 - Browser walkthroughs and real SMTP delivery. Existing tests cover execution, recovery, triggers, secrets, output storage, graph conversion and SSE reconnects, but do not prove production integrations work.
 
-**Deployment limitations**
+### Deployment limitations
 - Local output/PDF storage needs a shared volume when running multiple API servers.
 - Webhook rate limiting is per API process.
 - Public webhook forwarding depends on `SITE_URL` and the frontend proxy.
@@ -360,5 +390,11 @@ cd ../frontend && pnpm test
 Backend tests sign their own tokens and mock GitHub, so no Clerk or GitHub credentials are needed.
 
 ## Design system
+
+<div align="center">
+
+`#0a0a0a` canvas · white pill outlines · Inter + Geist Mono
+
+</div>
 
 Dark, minimal interface: near-black canvas (`#0a0a0a`), white pill outlines, Inter for text and Geist Mono for technical labels. See [`DESIGN.md`](DESIGN.md).
