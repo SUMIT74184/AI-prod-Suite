@@ -244,6 +244,9 @@ def _resolve_workspace(user_id: str, requested: Optional[str]) -> Tuple[str, str
 
 def current_ctx(request: Request) -> AuthContext:
     """FastAPI dependency: the verified caller and their workspace. 401 if not signed in."""
+    cached = getattr(request.state, "auth", None)
+    if isinstance(cached, AuthContext):
+        return cached                      # already resolved for this request (e.g. by a router guard)
     token = _token_from_request(request)
     if not token:
         raise HTTPException(status_code=401, detail="Please sign in.")

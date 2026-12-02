@@ -13,7 +13,7 @@ function Initial({ ws, className }: { ws: Pick<Workspace, 'name' | 'kind'>; clas
         'flex shrink-0 items-center justify-center rounded-lg border font-mono text-[11px] uppercase',
         ws.kind === 'team'
           ? 'border-[#c4b5fd]/30 bg-[#7c3aed]/10 text-[#c4b5fd]'
-          : 'border-[#ff7a17]/30 bg-[#ff7a17]/10 text-[#ffc285]',
+          : 'border-[var(--ws-accent)]/30 bg-[var(--ws-accent)]/10 text-[var(--ws-accent-soft)]',
         className
       )}
     >
@@ -101,7 +101,7 @@ export default function WorkspaceSwitcher({ collapsed }: { collapsed: boolean })
   if (!current) {
     return (
       <div className={cn('relative px-3 pt-4', collapsed && 'flex justify-center')}>
-        <div className={cn('h-11 animate-pulse rounded-xl bg-white/[0.03]', collapsed ? 'w-10' : 'w-full')} />
+        <div className={cn('h-11 animate-pulse rounded-xl bg-[var(--ws-overlay)]/[0.03]', collapsed ? 'w-10' : 'w-full')} />
       </div>
     )
   }
@@ -114,7 +114,7 @@ export default function WorkspaceSwitcher({ collapsed }: { collapsed: boolean })
         aria-expanded={open}
         title={collapsed ? `${current.name} (${current.role})` : undefined}
         className={cn(
-          'group relative flex w-full items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.02] text-left transition-colors hover:border-white/20 hover:bg-white/[0.04]',
+          'group relative flex w-full items-center gap-2.5 rounded-xl border border-[var(--ws-line)]/[0.08] bg-[var(--ws-overlay)]/[0.02] text-left transition-colors hover:border-[var(--ws-line)]/20 hover:bg-[var(--ws-overlay)]/[0.04]',
           collapsed ? 'h-10 justify-center' : 'px-2 py-1.5'
         )}
       >
@@ -131,7 +131,7 @@ export default function WorkspaceSwitcher({ collapsed }: { collapsed: boolean })
           </>
         )}
         {invites.length > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#ff7a17] px-1 font-mono text-[9px] text-black">
+          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--ws-accent)] px-1 font-mono text-[9px] text-[var(--ws-button-foreground)]">
             {invites.length}
           </span>
         )}
@@ -141,7 +141,7 @@ export default function WorkspaceSwitcher({ collapsed }: { collapsed: boolean })
         <div
           role="menu"
           className={cn(
-            'absolute z-[120] mt-2 w-[260px] overflow-hidden rounded-xl border border-white/10 bg-[#111113]/95 p-1 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.8)] backdrop-blur-xl',
+            'absolute z-[120] mt-2 w-[260px] overflow-hidden rounded-xl border border-[var(--ws-line)]/10 bg-[var(--ws-surface-111113)]/95 p-1 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.8)] backdrop-blur-xl',
             collapsed ? 'left-3' : 'left-3 right-3 w-auto'
           )}
         >
@@ -152,7 +152,7 @@ export default function WorkspaceSwitcher({ collapsed }: { collapsed: boolean })
                 key={ws.id}
                 role="menuitem"
                 onClick={() => (ws.id === current.id ? setOpen(false) : switchTo(ws.id))}
-                className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/[0.06]"
+                className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[var(--ws-overlay)]/[0.06]"
               >
                 <Initial ws={ws} className="h-6 w-6 text-[10px]" />
                 <span className="min-w-0 flex-1">
@@ -161,15 +161,15 @@ export default function WorkspaceSwitcher({ collapsed }: { collapsed: boolean })
                     {ws.kind === 'team' ? `${ws.members} member${ws.members === 1 ? '' : 's'} · ${ws.role}` : 'Only you'}
                   </span>
                 </span>
-                {ws.id === current.id && <Check className="h-3.5 w-3.5 shrink-0 text-[#ffc285]" />}
+                {ws.id === current.id && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--ws-accent-soft)]" />}
               </button>
             ))}
           </div>
 
           {invites.length > 0 && (
             <>
-              <div className="mx-1 my-1 h-px bg-white/[0.06]" />
-              <p className="px-2.5 pb-1 pt-1.5 font-mono text-[9.5px] uppercase tracking-[0.16em] text-[#ffc285]">
+              <div className="mx-1 my-1 h-px bg-[var(--ws-overlay)]/[0.06]" />
+              <p className="px-2.5 pb-1 pt-1.5 font-mono text-[9.5px] uppercase tracking-[0.16em] text-[var(--ws-accent-soft)]">
                 Invites
               </p>
               {invites.map(inv => (
@@ -177,7 +177,7 @@ export default function WorkspaceSwitcher({ collapsed }: { collapsed: boolean })
                   <div className="flex items-start gap-2">
                     <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gray-500" />
                     <p className="min-w-0 text-[12.5px] leading-snug text-gray-300">
-                      <span className="text-white">{inv.workspace_name}</span> as {inv.role}
+                      <span className="text-[var(--ws-ink)]">{inv.workspace_name}</span> as {inv.role}
                       {inv.invited_by && <span className="text-gray-500"> · from {inv.invited_by}</span>}
                     </p>
                   </div>
@@ -185,7 +185,7 @@ export default function WorkspaceSwitcher({ collapsed }: { collapsed: boolean })
                     <button
                       disabled={busy !== null}
                       onClick={() => run(`accept-${inv.id}`, async () => switchTo((await acceptInvite(inv.id)).id))}
-                      className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[12px] text-black hover:bg-[#ffc285] disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-full bg-[var(--ws-button)] px-2.5 py-0.5 text-[12px] text-[var(--ws-button-foreground)] hover:bg-[var(--ws-accent-soft)] disabled:opacity-50"
                     >
                       {busy === `accept-${inv.id}` && <Loader2 className="h-3 w-3 animate-spin" />}
                       Join
@@ -193,7 +193,7 @@ export default function WorkspaceSwitcher({ collapsed }: { collapsed: boolean })
                     <button
                       disabled={busy !== null}
                       onClick={() => run(`decline-${inv.id}`, () => declineInvite(inv.id))}
-                      className="rounded-full border border-white/[0.12] px-2.5 py-0.5 text-[12px] text-gray-400 hover:text-white disabled:opacity-50"
+                      className="rounded-full border border-[var(--ws-line)]/[0.12] px-2.5 py-0.5 text-[12px] text-gray-400 hover:text-[var(--ws-ink)] disabled:opacity-50"
                     >
                       Decline
                     </button>
@@ -203,7 +203,7 @@ export default function WorkspaceSwitcher({ collapsed }: { collapsed: boolean })
             </>
           )}
 
-          <div className="mx-1 my-1 h-px bg-white/[0.06]" />
+          <div className="mx-1 my-1 h-px bg-[var(--ws-overlay)]/[0.06]" />
           {creating ? (
             <form onSubmit={onCreate} className="space-y-1.5 px-1.5 py-1.5">
               <input
@@ -216,13 +216,13 @@ export default function WorkspaceSwitcher({ collapsed }: { collapsed: boolean })
                 className="ws-field h-8 w-full px-2.5 text-[13px]"
               />
               <div className="flex justify-end gap-1.5">
-                <button type="button" onClick={() => setCreating(false)} className="rounded-full px-2.5 py-0.5 text-[12px] text-gray-400 hover:text-white">
+                <button type="button" onClick={() => setCreating(false)} className="rounded-full px-2.5 py-0.5 text-[12px] text-gray-400 hover:text-[var(--ws-ink)]">
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={!name.trim() || busy !== null}
-                  className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[12px] text-black hover:bg-[#ffc285] disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-full bg-[var(--ws-button)] px-2.5 py-0.5 text-[12px] text-[var(--ws-button-foreground)] hover:bg-[var(--ws-accent-soft)] disabled:opacity-50"
                 >
                   {busy === 'create' && <Loader2 className="h-3 w-3 animate-spin" />}
                   Create
@@ -233,7 +233,7 @@ export default function WorkspaceSwitcher({ collapsed }: { collapsed: boolean })
             <button
               role="menuitem"
               onClick={() => setCreating(true)}
-              className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-[13px] text-gray-300 transition-colors hover:bg-white/[0.06] hover:text-white"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-[13px] text-gray-300 transition-colors hover:bg-[var(--ws-overlay)]/[0.06] hover:text-[var(--ws-ink)]"
             >
               <Plus className="h-3.5 w-3.5" /> New team workspace
             </button>
@@ -241,7 +241,7 @@ export default function WorkspaceSwitcher({ collapsed }: { collapsed: boolean })
           <Link
             href="/modules/settings?tab=members"
             onClick={() => setOpen(false)}
-            className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-[13px] text-gray-300 transition-colors hover:bg-white/[0.06] hover:text-white"
+            className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-[13px] text-gray-300 transition-colors hover:bg-[var(--ws-overlay)]/[0.06] hover:text-[var(--ws-ink)]"
           >
             <Users className="h-3.5 w-3.5" /> Members
           </Link>

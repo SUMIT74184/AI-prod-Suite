@@ -159,6 +159,12 @@ export interface RunSummary {
   finished_at: string | null
 }
 
+/** A run from the workspace-wide list (GET /api/py/workflow-runs). */
+export interface WorkspaceRun extends RunSummary {
+  workflow_id: string
+  workflow_name: string
+}
+
 export interface RunEvent {
   seq: number
   type: string

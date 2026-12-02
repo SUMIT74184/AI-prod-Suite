@@ -18,11 +18,15 @@ import logging
 import tempfile
 from typing import Optional
 
+from urllib.parse import urlsplit
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
+from app.core import llm_routing
 from app.rag.ingester import ingest_file, ingest_youtube, ingest_url
 from app.rag.store import get_session_info, delete_session
+from app.core import policy
 from app.core.auth import AuthContext, audit, require_role
 from app.core.database import check_readable, claim_or_404, delete_db_session
 
@@ -117,13 +121,16 @@ async def ingest_file_endpoint(
     claim_or_404(ctx, session_id, file.filename or "Document", MODULE)
     audit(ctx, "documents.ingest_file", "conversation", session_id, {"file": file.filename})
 
+    # Embeddings use the workspace's own Gemini key if it has one; 409 if there's no key at all
+    route = llm_routing.resolve(ctx.workspace_id, MODULE)
     tmp_path = None
     try:
         with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as tmp:
             tmp.write(contents)
             tmp_path = tmp.name
 
-        result = ingest_file(session_id, tmp_path)
+        with llm_routing.use(route):
+            result = ingest_file(session_id, tmp_path)
 
         return IngestResponse(
             success=result.success,
@@ -139,6 +146,13 @@ async def ingest_file_endpoint(
             os.unlink(tmp_path)
 
 
+def _check_not_blocked(ctx: AuthContext, url: str) -> None:
+    """Sites an owner blocked in Parental controls can't be imported either."""
+    host = urlsplit(url.strip() if "://" in url else f"https://{url.strip()}").hostname
+    if policy.host_blocked(host, policy.get(ctx.workspace_id)["blocked_domains"]):
+        raise HTTPException(status_code=403, detail=f"{host} is blocked in this workspace.")
+
+
 @router.post("/api/py/ingest/youtube", response_model=IngestResponse)
 def ingest_youtube_endpoint(request: IngestYoutubeRequest,
                             ctx: AuthContext = Depends(require_role("editor"))) -> IngestResponse:
@@ -148,10 +162,13 @@ def ingest_youtube_endpoint(request: IngestYoutubeRequest,
     The video ID is extracted from the URL, the transcript is fetched via
     youtube-transcript-api, then chunked → embedded → stored.
     """
+    _check_not_blocked(ctx, request.youtube_url)
     claim_or_404(ctx, request.session_id, "YouTube video", MODULE)
     audit(ctx, "documents.ingest_youtube", "conversation", request.session_id, {"url": request.youtube_url})
+    route = llm_routing.resolve(ctx.workspace_id, MODULE)
     try:
-        result = ingest_youtube(request.session_id, request.youtube_url)
+        with llm_routing.use(route):
+            result = ingest_youtube(request.session_id, request.youtube_url)
         return IngestResponse(
             success=result.success,
             chunk_count=result.chunk_count,
@@ -174,10 +191,13 @@ def ingest_url_endpoint(request: IngestUrlRequest,
 
     Requirements: URL must start with http:// or https://
     """
+    _check_not_blocked(ctx, request.url)
     claim_or_404(ctx, request.session_id, "Web page", MODULE)
     audit(ctx, "documents.ingest_url", "conversation", request.session_id, {"url": request.url})
+    route = llm_routing.resolve(ctx.workspace_id, MODULE)
     try:
-        result = ingest_url(request.session_id, request.url)
+        with llm_routing.use(route):
+            result = ingest_url(request.session_id, request.url)
         return IngestResponse(
             success=result.success,
             chunk_count=result.chunk_count,

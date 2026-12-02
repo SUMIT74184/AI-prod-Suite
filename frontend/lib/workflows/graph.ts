@@ -12,6 +12,8 @@ export interface StepData {
   // display only, never saved
   status?: StepStatus | 'idle'
   statusNote?: string
+  durationMs?: number | null
+  editable?: boolean
   issues?: string[]
   step?: number
   isLeaf?: boolean
@@ -178,8 +180,8 @@ export const RESUME_EXAMPLE: Definition = {
   schema_version: 1,
   nodes: [
     { id: 'resume', type: 'trigger.file_upload', name: 'Upload resume', config: { accept: ['pdf', 'docx', 'txt'], max_chars: 100000 }, position: { x: 0, y: 0 } },
-    { id: 'skills', type: 'ai.prompt', name: 'Extract skills', config: { preset: 'extract_skills', instructions: '', input: '{{trigger.text}}', output_format: null, max_input_chars: 60000 }, position: { x: -150, y: 130 } },
-    { id: 'experience', type: 'ai.prompt', name: 'Analyze experience', config: { preset: 'analyze_experience', instructions: '', input: '{{trigger.text}}', output_format: null, max_input_chars: 60000 }, position: { x: 150, y: 130 } },
+    { id: 'skills', type: 'ai.prompt', name: 'Extract skills', config: { preset: 'extract_skills', instructions: '', input: '{{trigger.text}}', output_format: null, max_input_chars: 60000 }, position: { x: -150, y: 184 } },
+    { id: 'experience', type: 'ai.prompt', name: 'Analyze experience', config: { preset: 'analyze_experience', instructions: '', input: '{{trigger.text}}', output_format: null, max_input_chars: 60000 }, position: { x: 150, y: 184 } },
     {
       id: 'improve', type: 'ai.prompt', name: 'Improve resume',
       config: {
@@ -187,9 +189,9 @@ export const RESUME_EXAMPLE: Definition = {
         instructions: 'Skills found: {{steps.skills.output.skills}}. Gaps to address: {{steps.experience.output.gaps}}.',
         input: '{{trigger.text}}', output_format: null, max_input_chars: 60000,
       },
-      position: { x: 0, y: 260 },
+      position: { x: 0, y: 368 },
     },
-    { id: 'show', type: 'output.display', name: 'Show result', config: { label: 'Improved resume', value: '{{steps.improve.output.text}}', format: 'markdown' }, position: { x: 0, y: 390 } },
+    { id: 'show', type: 'output.display', name: 'Show result', config: { label: 'Improved resume', value: '{{steps.improve.output.text}}', format: 'markdown' }, position: { x: 0, y: 552 } },
   ],
   edges: [
     { source: 'resume', target: 'skills' }, { source: 'resume', target: 'experience' },

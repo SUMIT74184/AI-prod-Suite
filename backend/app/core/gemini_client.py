@@ -26,12 +26,11 @@ _api_key = os.environ.get("GEMINI_API_KEY", "").strip()
 _openrouter_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
 
 if not _api_key and not _openrouter_key:
-    raise RuntimeError(
-        "No LLM API key found. Set either:\n"
-        "  GEMINI_API_KEY=your_key_here   (in backend/.env)\n"
-        "  OPENROUTER_API_KEY=your_key_here  (in backend/.env)\n"
-        "Get a free OpenRouter key at: https://openrouter.ai"
-    )
+    # Not fatal: workspaces can bring their own keys (Settings -> AI models). Without either,
+    # AI calls answer with a message saying how to add one.
+    import logging as _logging
+    _logging.getLogger(__name__).warning(
+        "No server LLM key (GEMINI_API_KEY / OPENROUTER_API_KEY): only workspaces with their own keys can use AI.")
 
 # ---------------------------------------------------------------------------
 # Lazy Gemini client — only initialised if GEMINI_API_KEY is present

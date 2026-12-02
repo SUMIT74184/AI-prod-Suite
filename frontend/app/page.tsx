@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { ArrowRight, ArrowUpRight, Check, CircleDashed, GitBranch, Layers, Quote, Radio, ShieldCheck, Terminal } from 'lucide-react'
 import { SiteNav, SiteFooter } from '@/components/marketing/site-chrome'
+import { AuthActions } from '@/components/marketing/auth-actions'
 import { ModuleShowcase } from '@/components/marketing/module-showcase'
 import { ReviewPipeline } from '@/components/marketing/review-pipeline'
 import { AgentStage } from '@/components/marketing/agent-orchestra'
@@ -15,7 +16,6 @@ const PRINCIPLES = [
   { icon: Radio, title: 'Observability', body: 'Each graph node streams its state over SSE, so you can follow a run step by step and stop it when you need to.' },
 ]
 
-const btnPrimary = 'inline-flex h-10 items-center gap-2 rounded-md bg-white px-4 text-[14px] font-medium text-black transition-colors hover:bg-neutral-200'
 const btnSecondary = 'inline-flex h-10 items-center gap-2 rounded-md border border-white/[0.12] bg-white/[0.02] px-4 text-[14px] font-medium text-white transition-colors hover:bg-white/[0.06]'
 const h2 = 'text-[34px] font-semibold leading-[1.1] tracking-[-0.03em] text-white md:text-[44px]'
 
@@ -163,10 +163,7 @@ export default function LandingPage() {
             </div>
             <div className="lab-enter" style={{ animationDelay: '300ms' }}>
               <div className="mt-9 flex flex-wrap items-center gap-3">
-                <Link href="/sign-up" className={btnPrimary}>
-                  Get started
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
+                <AuthActions variant="hero" />
                 <Link href="/modules/code-reviewer/docs" className={btnSecondary}>
                   Read the docs
                 </Link>
@@ -343,12 +340,7 @@ export default function LandingPage() {
               <p className="mt-3 max-w-md text-[15.5px] leading-[1.6] text-gray-400">Create a workspace in under a minute. Bring your own documents, repositories and model keys.</p>
             </div>
             <div className="flex shrink-0 flex-wrap gap-3">
-              <Link href="/sign-up" className={btnPrimary}>
-                Create workspace
-              </Link>
-              <Link href="/sign-in" className={btnSecondary}>
-                Sign in
-              </Link>
+              <AuthActions variant="cta" />
             </div>
           </div>
         </div>

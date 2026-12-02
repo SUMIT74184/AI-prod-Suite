@@ -71,7 +71,7 @@ def clean_db():
                           "prompt_versions, prompt_runs, audit_events, github_installations, pr_reviews, "
                           "workspace_invites, notification_channels, workflows, workflow_versions, workflow_runs, "
                           "step_runs, run_events, workflow_files, github_app_config, workflow_secrets, workflow_hooks, "
-                          "workflow_schedules, workflow_table_rows "
+                          "workflow_schedules, workflow_table_rows, workspace_policies, llm_keys, llm_settings "
                           "RESTART IDENTITY CASCADE"))
     from app.core import auth
     auth._last_seen.clear()

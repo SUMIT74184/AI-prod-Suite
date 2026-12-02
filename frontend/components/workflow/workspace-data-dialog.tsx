@@ -22,8 +22,8 @@ export default function WorkspaceDataDialog({ onClose, onSecretsChanged }: { onC
   return (
     <div className="absolute inset-0 z-40 flex items-start justify-center bg-black/55 p-6 pt-16 backdrop-blur-[2px]" onMouseDown={onClose}>
       <div onMouseDown={e => e.stopPropagation()} role="dialog" aria-label="Secrets and tables"
-        className="flex max-h-[min(600px,100%)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#111113] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.95)] animate-in fade-in zoom-in-95">
-        <div className="flex items-center justify-between border-b border-white/[0.07] p-4">
+        className="flex max-h-[min(600px,100%)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-[var(--ws-line)]/10 bg-[var(--ws-surface-111113)] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.95)] animate-in fade-in zoom-in-95">
+        <div className="flex items-center justify-between border-b border-[var(--ws-line)]/[0.07] p-4">
           <SegmentTabs value={tab} onChange={setTab} tabs={[{ id: 'secrets', label: 'Secrets' }, { id: 'tables', label: 'Tables' }]} />
           <button onClick={onClose} className={ui.iconBtn} aria-label="Close"><X className="h-4 w-4" /></button>
         </div>
@@ -92,17 +92,17 @@ function Secrets({ onChanged }: { onChanged: () => void }) {
       <ul className="space-y-1.5">
         {data.items.length === 0 && <li className="text-[12.5px] text-gray-600">No secrets yet.</li>}
         {data.items.map(s => (
-          <li key={s.name} className="flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2">
-            <KeyRound className="h-3.5 w-3.5 text-[#ffc285]" />
+          <li key={s.name} className="flex items-center gap-3 rounded-xl border border-[var(--ws-line)]/[0.06] bg-[var(--ws-overlay)]/[0.02] px-3 py-2">
+            <KeyRound className="h-3.5 w-3.5 text-[var(--ws-accent-soft)]" />
             <div className="min-w-0 flex-1">
-              <p className="font-mono text-[12.5px] text-white">{s.name}</p>
+              <p className="font-mono text-[12.5px] text-[var(--ws-ink)]">{s.name}</p>
               <p className="truncate text-[11px] text-gray-500">
                 {s.used_by.length ? `Used by ${s.used_by.join(', ')}` : 'Not used'} · updated {new Date(s.updated_at).toLocaleDateString()}
               </p>
             </div>
             {data.can_edit && (
               <>
-                <button onClick={() => { setEditing(s.name); setValue('') }} className="text-[11.5px] text-gray-400 hover:text-white">Replace</button>
+                <button onClick={() => { setEditing(s.name); setValue('') }} className="text-[11.5px] text-gray-400 hover:text-[var(--ws-ink)]">Replace</button>
                 <button onClick={() => remove(s)} className="text-gray-600 hover:text-red-300" aria-label={`Delete ${s.name}`}><Trash2 className="h-3.5 w-3.5" /></button>
               </>
             )}
@@ -110,8 +110,8 @@ function Secrets({ onChanged }: { onChanged: () => void }) {
         ))}
       </ul>
       {data.can_edit && data.configured && (
-        <form onSubmit={save} className="space-y-2 rounded-xl border border-white/[0.07] p-3">
-          <p className="text-[12.5px] text-white">{editing ? `New value for ${editing}` : 'Add a secret'}</p>
+        <form onSubmit={save} className="space-y-2 rounded-xl border border-[var(--ws-line)]/[0.07] p-3">
+          <p className="text-[12.5px] text-[var(--ws-ink)]">{editing ? `New value for ${editing}` : 'Add a secret'}</p>
           <div className="flex gap-2">
             {!editing && (
               <input value={name} onChange={e => setName(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_'))}
@@ -123,7 +123,7 @@ function Secrets({ onChanged }: { onChanged: () => void }) {
               {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} Save
             </button>
           </div>
-          {editing && <button type="button" onClick={() => setEditing(null)} className="text-[11.5px] text-gray-500 hover:text-white">Cancel</button>}
+          {editing && <button type="button" onClick={() => setEditing(null)} className="text-[11.5px] text-gray-500 hover:text-[var(--ws-ink)]">Cancel</button>}
         </form>
       )}
       {error && <p className="text-[12px] text-red-300">{error}</p>}
@@ -160,14 +160,14 @@ function Tables() {
     return (
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <button onClick={() => setOpen(null)} className="flex items-center gap-1 text-[12.5px] text-gray-400 hover:text-white"><ChevronLeft className="h-3.5 w-3.5" /> Tables</button>
+          <button onClick={() => setOpen(null)} className="flex items-center gap-1 text-[12.5px] text-gray-400 hover:text-[var(--ws-ink)]"><ChevronLeft className="h-3.5 w-3.5" /> Tables</button>
           {data.can_edit && <button onClick={() => drop(open)} className={cn(ui.btnDanger, 'h-7 px-3 text-[12px]')}>Delete table</button>}
         </div>
-        <p className="font-mono text-[13px] text-white">{open}</p>
+        <p className="font-mono text-[13px] text-[var(--ws-ink)]">{open}</p>
         {!rows ? <Loader2 className="h-4 w-4 animate-spin text-gray-500" /> : (
           <ul className="space-y-1.5">
             {rows.map(r => (
-              <li key={r.id} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-2.5">
+              <li key={r.id} className="rounded-xl border border-[var(--ws-line)]/[0.06] bg-[var(--ws-overlay)]/[0.02] p-2.5">
                 <p className="mb-1 text-[10.5px] text-gray-500">{r.key ? <span className="font-mono text-gray-300">{r.key} · </span> : null}{new Date(r.updated_at).toLocaleString()}</p>
                 <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-gray-300">{JSON.stringify(r.data, null, 2)}</pre>
               </li>
@@ -188,9 +188,9 @@ function Tables() {
         {data.items.length === 0 && <li className="text-[12.5px] text-gray-600">No tables yet.</li>}
         {data.items.map(t => (
           <li key={t.name}>
-            <button onClick={() => setOpen(t.name)} className="flex w-full items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-left hover:border-white/15">
-              <Table2 className="h-3.5 w-3.5 text-[#ffc285]" />
-              <span className="flex-1 font-mono text-[12.5px] text-white">{t.name}</span>
+            <button onClick={() => setOpen(t.name)} className="flex w-full items-center gap-3 rounded-xl border border-[var(--ws-line)]/[0.06] bg-[var(--ws-overlay)]/[0.02] px-3 py-2 text-left hover:border-[var(--ws-line)]/15">
+              <Table2 className="h-3.5 w-3.5 text-[var(--ws-accent-soft)]" />
+              <span className="flex-1 font-mono text-[12.5px] text-[var(--ws-ink)]">{t.name}</span>
               <span className="text-[11.5px] text-gray-500">{t.rows} row{t.rows === 1 ? '' : 's'}</span>
             </button>
           </li>

@@ -62,7 +62,8 @@ class GeminiAdapter(BaseLLMAdapter):
         elif "2.0" in config.model.lower():
             model_id = "gemini-2.0-flash"
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={self.api_key}"
+        # The key goes in a header: in the URL it would end up in error messages and logs
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent"
         
         contents = []
         if system_prompt:
@@ -81,7 +82,7 @@ class GeminiAdapter(BaseLLMAdapter):
 
         async with httpx.AsyncClient(timeout=60.0) as client:
             try:
-                res = await client.post(url, json=payload)
+                res = await client.post(url, json=payload, headers={"x-goog-api-key": self.api_key})
                 elapsed = time.time() - start_time
                 res_data = res.json()
 

@@ -63,7 +63,34 @@
 
 /* ─── xAI Dark Canvas (the ONLY mode) ─── */
 :root {
+  --ws-surface-070708: #070708;
+  --ws-surface-09090a: #09090a;
+  --ws-surface-0a0a0a: #0a0a0a;
+  --ws-surface-0a0a0b: #0a0a0b;
+  --ws-surface-0b0b0c: #0b0b0c;
+  --ws-surface-0c0d0f: #0c0d0f;
+  --ws-surface-0d0d0f: #0d0d0f;
+  --ws-surface-0d0e10: #0d0e10;
+  --ws-surface-0d1a14: #0d1a14;
+  --ws-surface-101216: #101216;
+  --ws-surface-111113: #111113;
+  --ws-surface-111316: #111316;
+  --ws-surface-151515: #151515;
+  --ws-surface-181a1f: #181a1f;
+  --ws-surface-1a0f0f: #1a0f0f;
+  --ws-surface-1a120b: #1a120b;
+  --ws-ink: #ffffff;
+  --ws-button: #ffffff;
+  --ws-button-foreground: #0a0a0a;
+  --ws-overlay: #ffffff;
+  --ws-line: #ffffff;
+  --ws-line-rgb: 255,255,255;
   color-scheme: dark;
+  --ws-accent: #ff7a17;
+  --ws-accent-soft: #ffc285;
+  --ws-accent-foreground: #000000;
+  --ws-accent-rgb: 255,122,23;
+  --ws-accent-soft-rgb: 255,194,133;
 
   /* Surface */
   --background: #0a0a0a;
@@ -118,7 +145,7 @@
   --sidebar-ring: rgba(255, 255, 255, 0.25);
 }
 
-/* Force dark even if someone sets .dark class */
+/* Dark palette for marketing and the dark workspace. */
 .dark {
   color-scheme: dark;
   --background: #0a0a0a;
@@ -152,6 +179,106 @@
   --sidebar-accent-foreground: #ffffff;
   --sidebar-border: #212327;
   --sidebar-ring: rgba(255, 255, 255, 0.25);
+}
+
+/* Warm paper surfaces keep Light gentle without sacrificing text contrast.
+   Set on html so menus and dialogs rendered in portals inherit the palette. */
+html[data-workspace-theme='light'] {
+  color-scheme: light;
+  --background: #edeae2;
+  --foreground: #34382f;
+  --card: #f6f3ec;
+  --card-foreground: #34382f;
+  --popover: #f6f3ec;
+  --popover-foreground: #34382f;
+  --primary: #34382f;
+  --primary-foreground: #f6f3ec;
+  --secondary: #e5e2d9;
+  --secondary-foreground: #34382f;
+  --muted: #e5e2d9;
+  --muted-foreground: #696e63;
+  --accent: #e5e2d9;
+  --accent-foreground: #34382f;
+  --border: #d5d3c8;
+  --input: #d5d3c8;
+  --ring: #7c8172;
+  --sidebar: #e7e5db;
+  --sidebar-foreground: #34382f;
+  --sidebar-primary: #34382f;
+  --sidebar-primary-foreground: #f6f3ec;
+  --sidebar-accent: #dedfd2;
+  --sidebar-accent-foreground: #34382f;
+  --sidebar-border: #d5d3c8;
+  --sidebar-ring: #7c8172;
+  --ws-ink: #34382f;
+  --ws-button: #3e4439;
+  --ws-button-foreground: #f6f3ec;
+  --ws-overlay: #4f5946;
+  --ws-line: #4f5946;
+  --ws-line-rgb: 79,89,70;
+  --ws-surface-0a0a0a: #edeae2;
+  --ws-surface-070708: #e7e5db;
+  --ws-surface-09090a: #e7e5db;
+  --ws-surface-0a0a0b: #edeae2;
+  --ws-surface-0b0b0c: #f3f0e8;
+  --ws-surface-0c0d0f: #f3f0e8;
+  --ws-surface-0d0d0f: #f3f0e8;
+  --ws-surface-0d0e10: #e7e5db;
+  --ws-surface-101216: #e7e5db;
+  --ws-surface-111113: #f6f3ec;
+  --ws-surface-111316: #f6f3ec;
+  --ws-surface-151515: #f3f0e8;
+  --ws-surface-181a1f: #e2e2d7;
+  --ws-surface-1a120b: #e9dfcd;
+  --ws-surface-0d1a14: #dce9de;
+  --ws-surface-1a0f0f: #f0ded8;
+  --color-gray-50: #30362c;
+  --color-gray-100: #34382f;
+  --color-gray-200: #41483b;
+  --color-gray-300: #50574a;
+  --color-gray-400: #60665b;
+  --color-gray-500: #696e63;
+  --color-gray-600: #76796f;
+  --color-gray-700: #a2a599;
+  --color-gray-800: #d9dbcf;
+  --color-gray-900: #e5e5da;
+  --color-red-200: #963e34;
+  --color-red-300: #a33d35;
+  --color-emerald-200: #286944;
+  --color-emerald-300: #286944;
+  --color-green-300: #286944;
+  --color-amber-200: #805411;
+  --color-amber-300: #805411;
+  --color-sky-300: #286586;
+  --color-blue-300: #325d98;
+  --color-violet-300: #705299;
+  --color-purple-300: #705299;
+}
+
+html[data-workspace-theme='light'] .lab-grid-bg {
+  background-image: linear-gradient(rgba(79,89,70,0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(79,89,70,0.035) 1px, transparent 1px);
+}
+
+html[data-workspace-theme] body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+html[data-workspace-theme='light'] .ws-panel {
+  background: linear-gradient(160deg, var(--ws-panel-top, #f6f3ec), var(--ws-panel-bottom, #f0ede5));
+  box-shadow: 0 4px 20px -16px rgba(58,65,49,0.2);
+}
+
+html[data-workspace-theme='light'] .ws-flow .react-flow__controls-button {
+  fill: #60665b;
+}
+
+html[data-workspace-theme='light'] .ws-flow .react-flow__controls-button:hover {
+  fill: #34382f;
+}
+
+html[data-workspace-theme='light'] * {
+  scrollbar-color: rgba(79,89,70,0.25) transparent;
 }
 
 @layer base {
@@ -568,10 +695,10 @@
 
   /* ─── Workspace (in-app) layer — mirrors the Lab marketing system ─── */
   .ws-field {
-    background-color: rgba(255, 255, 255, 0.02);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background-color: rgba(var(--ws-line-rgb), 0.02);
+    border: 1px solid rgba(var(--ws-line-rgb), 0.08);
     border-radius: 12px;
-    color: #ffffff;
+    color: var(--ws-ink);
     outline: none;
     transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
   }
@@ -579,28 +706,28 @@
     color: #5b5f66;
   }
   .ws-field:hover {
-    border-color: rgba(255, 255, 255, 0.14);
+    border-color: rgba(var(--ws-line-rgb), 0.14);
   }
   .ws-field:focus,
   .ws-field:focus-within {
-    border-color: rgba(255, 122, 23, 0.45);
-    box-shadow: 0 0 0 3px rgba(255, 122, 23, 0.08);
-    background-color: rgba(255, 255, 255, 0.03);
+    border-color: rgba(var(--ws-accent-rgb), 0.45);
+    box-shadow: 0 0 0 3px rgba(var(--ws-accent-rgb), 0.08);
+    background-color: rgba(var(--ws-line-rgb), 0.03);
   }
   .ws-field:disabled {
     opacity: 0.55;
     cursor: not-allowed;
   }
   .ws-field option {
-    background-color: #111113;
+    background-color: var(--ws-surface-111113);
   }
   .ws-panel {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01));
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: linear-gradient(180deg, var(--ws-panel-top, rgba(var(--ws-line-rgb), 0.03)), var(--ws-panel-bottom, rgba(var(--ws-line-rgb), 0.01)));
+    border: 1px solid rgba(var(--ws-line-rgb), 0.07);
     border-radius: 16px;
   }
   .ws-range {
-    accent-color: #ff7a17;
+    accent-color: var(--ws-accent);
     height: 4px;
     cursor: pointer;
   }
@@ -635,12 +762,12 @@
     box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.6);
   }
   .ws-flow .react-flow__controls-button {
-    background: #111113;
+    background: var(--ws-surface-111113);
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     fill: #9ca3af;
   }
   .ws-flow .react-flow__controls-button:hover {
-    background: #1a1b1e;
+    background: var(--ws-surface-181a1f);
     fill: #ffffff;
   }
 
@@ -659,3 +786,18 @@
   }
 }
 
+
+/* Settings → Appearance → Reduce motion */
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+/* Loading spinners keep turning: a still spinner looks like a hang */
+html.reduce-motion .animate-spin {
+  animation-duration: 1s !important;
+  animation-iteration-count: infinite !important;
+}

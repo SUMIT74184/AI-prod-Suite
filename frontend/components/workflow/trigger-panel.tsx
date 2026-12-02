@@ -73,14 +73,14 @@ function WebhookSettings({ workflowId, publishedVersion, dirty, canEdit, signed 
         <>
           <p className="text-[11.5px] text-amber-200/90">Copy it now: it won’t be shown again. Anyone with the URL can start this workflow.</p>
           <div className="flex items-center gap-1.5">
-            <code className="min-w-0 flex-1 truncate rounded-lg bg-black/40 px-2 py-1.5 font-mono text-[11px] text-gray-200" title={hook.url}>{hook.url}</code>
+            <code className="min-w-0 flex-1 truncate rounded-lg bg-[var(--ws-surface-070708)]/40 px-2 py-1.5 font-mono text-[11px] text-gray-200" title={hook.url}>{hook.url}</code>
             <button onClick={() => copy(hook.url!, 'url')} className={ui.iconBtn} aria-label="Copy URL">
               {copied === 'url' ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Copy className="h-3.5 w-3.5" />}
             </button>
           </div>
           <div className="relative">
-            <pre className="overflow-x-auto rounded-lg bg-black/40 p-2 font-mono text-[10.5px] leading-relaxed text-gray-400">{curl}</pre>
-            <button onClick={() => copy(curl, 'curl')} className="absolute right-1 top-1 rounded p-1 text-gray-500 hover:text-white" aria-label="Copy example">
+            <pre className="overflow-x-auto rounded-lg bg-[var(--ws-surface-070708)]/40 p-2 font-mono text-[10.5px] leading-relaxed text-gray-400">{curl}</pre>
+            <button onClick={() => copy(curl, 'curl')} className="absolute right-1 top-1 rounded p-1 text-gray-500 hover:text-[var(--ws-ink)]" aria-label="Copy example">
               {copied === 'curl' ? <Check className="h-3 w-3 text-emerald-300" /> : <Copy className="h-3 w-3" />}
             </button>
           </div>
@@ -175,13 +175,13 @@ function VersionNote({ publishedVersion, dirty, what }: { publishedVersion: numb
 
 function Section({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-2.5 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
-      <p className="flex items-center gap-1.5 text-[12.5px] text-white">{icon}{title}</p>
+    <div className="space-y-2.5 rounded-xl border border-[var(--ws-line)]/[0.07] bg-[var(--ws-overlay)]/[0.02] p-3">
+      <p className="flex items-center gap-1.5 text-[12.5px] text-[var(--ws-ink)]">{icon}{title}</p>
       {children}
     </div>
   )
 }
 
 function Note({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2 text-[12px] text-gray-500">{children}</p>
+  return <p className="rounded-xl border border-[var(--ws-line)]/[0.07] bg-[var(--ws-overlay)]/[0.02] px-3 py-2 text-[12px] text-gray-500">{children}</p>
 }

@@ -47,6 +47,9 @@ A visual workflow builder backed by a workflow engine on the server.
 - Runs execute on the server with live step status, retries, timeouts, cancel, "retry from the failed step" and "run from this step". They survive a server restart.
 - Design and remaining work: [`workflow_engine_plan.md`](./workflow_engine_plan.md).
 
+### AI models: bring your own key
+Each workspace picks its models in **Settings → AI models**: the included models (the server's key), or its own API keys for Anthropic, OpenAI, Gemini, Mistral, DeepSeek, OpenRouter, Groq, xAI, Together or any OpenAI-compatible endpoint. Choose a default model and a different one per module if you like, and optionally fall back to the included models when a key fails. Keys are stored encrypted and never shown again (see `docs/setup.md`, section 7).
+
 ### Prompt Library
 The workspace's versioned prompts, with {{variables}}, test runs on one or several models, and latency, token and cost metrics. It will supply the presets for workflow AI steps.
 

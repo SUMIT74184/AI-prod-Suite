@@ -8,11 +8,12 @@ import QuickActions from '@/components/shared/quick-actions'
 import FileUploadZone from '@/components/shared/file-upload-zone'
 import MindmapViewer, { MindmapNode } from '@/components/shared/mindmap-viewer'
 import {
-  PlaySquare, Link2, Loader2, CheckCircle2, Database,
+  Link2, Loader2, CheckCircle2, Database,
   Trash2, ArrowUp, Brain, FileText, BookOpen, Layers,
   Plus, Image as ImageIcon, File as FileIcon, Globe, X,
   FileSpreadsheet, MessageSquare, Lightbulb, Map, UploadCloud, Square
 } from 'lucide-react'
+import { BrandIcon } from '@/components/brand-icons'
 import { cn } from '@/lib/utils'
 import { ModuleHeader, EmptyState, MonoLabel, ui } from '@/components/workspace/kit'
 import { useSearchParams, useRouter } from 'next/navigation'
@@ -417,7 +418,7 @@ function ResearchAssistantContent() {
   // Render
   // ---------------------------------------------------------------------------
   return (
-    <div className="flex h-full flex-1 overflow-hidden bg-[#0a0a0a]">
+    <div className="flex h-full flex-1 overflow-hidden bg-[var(--ws-surface-0a0a0a)]">
       {/* Left: Chat area */}
       <div className={cn('flex h-full min-w-0 flex-col transition-all', activePanel ? 'w-[55%]' : 'w-full')}>
         <ModuleHeader
@@ -430,7 +431,7 @@ function ResearchAssistantContent() {
             sessionInfo?.has_data && (
               <>
                 <span className={ui.chip}>
-                  <Database className="h-3 w-3 text-[#ffc285]" />
+                  <Database className="h-3 w-3 text-[var(--ws-accent-soft)]" />
                   {sessionInfo.total_chunks} chunks · {sessionInfo.sources.length} source{sessionInfo.sources.length !== 1 ? 's' : ''}
                 </span>
                 <button
@@ -461,11 +462,11 @@ function ResearchAssistantContent() {
               {trackedFiles.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {trackedFiles.map((tf, i) => (
-                    <div key={i} className="flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] py-1 pl-2.5 pr-3">
+                    <div key={i} className="flex items-center gap-2 rounded-full border border-[var(--ws-line)]/[0.08] bg-[var(--ws-overlay)]/[0.03] py-1 pl-2.5 pr-3">
                       <FileText className="h-3.5 w-3.5 text-[#a0c3ec]" />
                       <span className="max-w-[140px] truncate text-[12px] text-gray-200">{tf.file.name}</span>
                       {tf.status === 'uploading' || tf.status === 'processing' ? (
-                        <Loader2 className="h-3 w-3 animate-spin text-[#ffc285]" />
+                        <Loader2 className="h-3 w-3 animate-spin text-[var(--ws-accent-soft)]" />
                       ) : tf.status === 'indexed' ? (
                         <CheckCircle2 className="h-3 w-3 text-emerald-400" />
                       ) : (
@@ -478,10 +479,10 @@ function ResearchAssistantContent() {
 
               {/* Generating indicator */}
               {isGenerating && (
-                <div className="relative flex items-center gap-2.5 overflow-hidden rounded-xl border border-[#ff7a17]/20 bg-[#ff7a17]/[0.05] px-3.5 py-2.5">
-                  <span className="lab-beam pointer-events-none absolute inset-y-0 w-1/4 bg-gradient-to-r from-transparent via-[#ff7a17]/15 to-transparent" />
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#ffc285]" />
-                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#ffc285]">Generating structured output…</span>
+                <div className="relative flex items-center gap-2.5 overflow-hidden rounded-xl border border-[var(--ws-accent)]/20 bg-[var(--ws-accent)]/[0.05] px-3.5 py-2.5">
+                  <span className="lab-beam pointer-events-none absolute inset-y-0 w-1/4 bg-gradient-to-r from-transparent via-[var(--ws-accent)]/15 to-transparent" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--ws-accent-soft)]" />
+                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--ws-accent-soft)]">Generating structured output…</span>
                 </div>
               )}
 
@@ -504,7 +505,7 @@ function ResearchAssistantContent() {
 
       {/* Right: Structured output panel */}
       {activePanel && (
-        <div className="flex h-full w-[45%] flex-col overflow-hidden border-l border-white/[0.06] bg-[#070708]">
+        <div className="flex h-full w-[45%] flex-col overflow-hidden border-l border-[var(--ws-line)]/[0.06] bg-[var(--ws-surface-070708)]">
           {activePanel === 'mindmap' && mindmapTree && (
             <MindmapViewer tree={mindmapTree} onClose={() => setActivePanel(null)} />
           )}
@@ -542,14 +543,14 @@ function ResearchIntro() {
         accent="Your research bench."
         body="Bring your material, then interrogate it. Every answer is grounded in the sources you've indexed for this session."
       >
-        <div className="grid w-full max-w-2xl gap-px overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.06] text-left sm:grid-cols-3">
+        <div className="grid w-full max-w-2xl gap-px overflow-hidden rounded-2xl border border-[var(--ws-line)]/[0.07] bg-[var(--ws-overlay)]/[0.06] text-left sm:grid-cols-3">
           {steps.map(s => (
-            <div key={s.n} className="bg-[#0b0b0c] p-4">
+            <div key={s.n} className="bg-[var(--ws-surface-0b0b0c)] p-4">
               <div className="mb-3 flex items-center justify-between">
-                <s.icon className="h-4 w-4 text-[#ffc285]" strokeWidth={1.5} />
+                <s.icon className="h-4 w-4 text-[var(--ws-accent-soft)]" strokeWidth={1.5} />
                 <span className="font-mono text-[10px] text-gray-600">{s.n}</span>
               </div>
-              <p className="text-[13.5px] text-white">{s.title}</p>
+              <p className="text-[13.5px] text-[var(--ws-ink)]">{s.title}</p>
               <p className="mt-1 text-[12.5px] leading-relaxed text-gray-500">{s.body}</p>
             </div>
           ))}
@@ -583,10 +584,10 @@ function FlashcardsPanel({
   return (
     <div className="flex h-full flex-col">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
+      <div className="flex items-center justify-between border-b border-[var(--ws-line)]/[0.06] px-5 py-4">
         <div>
           <MonoLabel index="◆">Study set</MonoLabel>
-          <p className="mt-1 text-[16px] tracking-tight text-white">
+          <p className="mt-1 text-[16px] tracking-tight text-[var(--ws-ink)]">
             Flashcards <span className="text-gray-400">· {cards.length} cards</span>
           </p>
         </div>
@@ -596,8 +597,8 @@ function FlashcardsPanel({
       </div>
 
       {/* Progress */}
-      <div className="h-px w-full bg-white/[0.06]">
-        <div className="h-px bg-gradient-to-r from-[#ffc285] to-[#ff7a17] transition-all duration-500" style={{ width: `${((currentIdx + 1) / cards.length) * 100}%` }} />
+      <div className="h-px w-full bg-[var(--ws-overlay)]/[0.06]">
+        <div className="h-px bg-gradient-to-r from-[var(--ws-accent-soft)] to-[var(--ws-accent)] transition-all duration-500" style={{ width: `${((currentIdx + 1) / cards.length) * 100}%` }} />
       </div>
 
       {/* Card */}
@@ -606,7 +607,7 @@ function FlashcardsPanel({
         <div className="relative w-full max-w-md">
           <div className="mb-3 flex items-center justify-between">
             <span className={ui.mono}>{card.category}</span>
-            <span className={cn('rounded-full border px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-wider', difficultyColor[card.difficulty] || 'border-white/10 text-gray-400')}>
+            <span className={cn('rounded-full border px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-wider', difficultyColor[card.difficulty] || 'border-[var(--ws-line)]/10 text-gray-400')}>
               {card.difficulty}
             </span>
           </div>
@@ -616,14 +617,14 @@ function FlashcardsPanel({
             className={cn(
               'group relative flex min-h-[220px] w-full flex-col justify-between overflow-hidden rounded-2xl border p-6 text-left transition-all duration-300',
               flipped
-                ? 'border-[#ff7a17]/30 bg-gradient-to-br from-[#ff7a17]/[0.08] to-transparent shadow-[0_30px_80px_-30px_rgba(255,122,23,0.4)]'
-                : 'border-white/[0.08] bg-white/[0.03] hover:border-white/20'
+                ? 'border-[var(--ws-accent)]/30 bg-gradient-to-br from-[var(--ws-accent)]/[0.08] to-transparent shadow-[0_30px_80px_-30px_rgba(var(--ws-accent-rgb),0.4)]'
+                : 'border-[var(--ws-line)]/[0.08] bg-[var(--ws-overlay)]/[0.03] hover:border-[var(--ws-line)]/20'
             )}
           >
-            <span className={cn('font-mono text-[10.5px] uppercase tracking-[0.16em]', flipped ? 'text-[#ffc285]' : 'text-gray-500')}>
+            <span className={cn('font-mono text-[10.5px] uppercase tracking-[0.16em]', flipped ? 'text-[var(--ws-accent-soft)]' : 'text-gray-500')}>
               {flipped ? 'Answer' : 'Question'}
             </span>
-            <p className={cn('my-4 leading-relaxed text-white', flipped ? 'text-[15px]' : 'text-[18px] tracking-tight')}>
+            <p className={cn('my-4 leading-relaxed text-[var(--ws-ink)]', flipped ? 'text-[15px]' : 'text-[18px] tracking-tight')}>
               {flipped ? card.back : card.front}
             </p>
             <span className="font-mono text-[10px] uppercase tracking-wider text-gray-600 transition-colors group-hover:text-gray-400">
@@ -745,21 +746,21 @@ function ChatInput({
 
       {/* Dropdown Menu */}
       {menuOpen && (
-        <div className="absolute bottom-full left-0 z-50 mb-3 w-72 overflow-hidden rounded-2xl border border-white/10 bg-[#111113]/95 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl animate-in fade-in slide-in-from-bottom-2">
+        <div className="absolute bottom-full left-0 z-50 mb-3 w-72 overflow-hidden rounded-2xl border border-[var(--ws-line)]/10 bg-[var(--ws-surface-111113)]/95 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl animate-in fade-in slide-in-from-bottom-2">
           <div className="p-1.5">
             <div className="px-2.5 pb-1.5 pt-2 font-mono text-[10px] uppercase tracking-[0.16em] text-gray-500">Ingest sources</div>
             {[
               { onClick: handleFileClick, icon: <UploadCloud className="h-4 w-4 text-[#c4b5fd]" />, label: 'Upload files / images', hint: 'PDF · DOCX · TXT · PNG' },
-              { onClick: () => { setInputMode('youtube'); setMenuOpen(false); setInput(''); }, icon: <PlaySquare className="h-4 w-4 text-[#ff7a17]" />, label: 'YouTube URL', hint: 'Transcript' },
+              { onClick: () => { setInputMode('youtube'); setMenuOpen(false); setInput(''); }, icon: <BrandIcon brand="youtube" className="h-4 w-4" />, label: 'YouTube URL', hint: 'Transcript' },
               { onClick: () => { setInputMode('web'); setMenuOpen(false); setInput(''); }, icon: <Link2 className="h-4 w-4 text-[#a0c3ec]" />, label: 'Web page URL', hint: 'Article · docs' },
             ].map(item => (
               <button
                 key={item.label}
                 type="button"
                 onClick={item.onClick}
-                className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-[13.5px] text-gray-200 transition-colors hover:bg-white/[0.06] hover:text-white"
+                className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-[13.5px] text-gray-200 transition-colors hover:bg-[var(--ws-overlay)]/[0.06] hover:text-[var(--ws-ink)]"
               >
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03]">{item.icon}</span>
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ws-line)]/[0.08] bg-[var(--ws-overlay)]/[0.03]">{item.icon}</span>
                 <span className="flex-1">
                   {item.label}
                   <span className="block font-mono text-[10px] uppercase tracking-wider text-gray-600">{item.hint}</span>
@@ -767,7 +768,7 @@ function ChatInput({
               </button>
             ))}
 
-            <div className="mx-2 my-1.5 h-px bg-white/[0.06]" />
+            <div className="mx-2 my-1.5 h-px bg-[var(--ws-overlay)]/[0.06]" />
             <div className="px-2.5 pb-1.5 pt-1 font-mono text-[10px] uppercase tracking-[0.16em] text-gray-500">Quick actions</div>
             <div className="grid max-h-[220px] grid-cols-2 gap-0.5 overflow-y-auto">
               {actions.map(action => (
@@ -775,7 +776,7 @@ function ChatInput({
                   key={action.id}
                   type="button"
                   onClick={() => { onAction(action.id); setMenuOpen(false); }}
-                  className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-gray-300 transition-colors hover:bg-white/[0.06] hover:text-white"
+                  className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-gray-300 transition-colors hover:bg-[var(--ws-overlay)]/[0.06] hover:text-[var(--ws-ink)]"
                 >
                   <span className="text-gray-500">{action.icon}</span>
                   {action.label}
@@ -798,20 +799,20 @@ function ChatInput({
             onClick={() => setMenuOpen(!menuOpen)}
             className={cn(
               'flex h-9 w-9 items-center justify-center rounded-xl transition-all',
-              menuOpen ? 'rotate-45 bg-white/10 text-white' : 'text-gray-400 hover:bg-white/[0.06] hover:text-white'
+              menuOpen ? 'rotate-45 bg-[var(--ws-overlay)]/10 text-[var(--ws-ink)]' : 'text-gray-400 hover:bg-[var(--ws-overlay)]/[0.06] hover:text-[var(--ws-ink)]'
             )}
             aria-label="Add sources or run an action"
           >
             <Plus className="h-[18px] w-[18px]" />
           </button>
         ) : (
-          <div className="flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] py-1 pl-2.5 pr-1">
-            {inputMode === 'youtube' ? <PlaySquare className="h-3.5 w-3.5 text-[#ff7a17]" /> : <Link2 className="h-3.5 w-3.5 text-[#a0c3ec]" />}
+          <div className="flex items-center gap-1.5 rounded-xl border border-[var(--ws-line)]/[0.08] bg-[var(--ws-overlay)]/[0.04] py-1 pl-2.5 pr-1">
+            {inputMode === 'youtube' ? <BrandIcon brand="youtube" className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5 text-[#a0c3ec]" />}
             <span className="font-mono text-[10px] uppercase tracking-wider text-gray-300">{inputMode === 'youtube' ? 'YouTube' : 'Web URL'}</span>
             <button
               type="button"
               onClick={() => { setInputMode('chat'); setInput(''); }}
-              className="rounded-md p-1 text-gray-500 transition-colors hover:bg-white/10 hover:text-white"
+              className="rounded-md p-1 text-gray-500 transition-colors hover:bg-[var(--ws-overlay)]/10 hover:text-[var(--ws-ink)]"
               aria-label="Cancel URL mode"
             >
               <X className="h-3 w-3" />
@@ -828,20 +829,20 @@ function ChatInput({
               inputMode === 'web' ? "Paste any web page URL..." :
                 "Ask anything about your ingested content…"
           }
-          className="min-h-[40px] flex-1 bg-transparent px-2 text-[14.5px] text-white placeholder-gray-600 focus:outline-none"
+          className="min-h-[40px] flex-1 bg-transparent px-2 text-[14.5px] text-[var(--ws-ink)] placeholder-gray-600 focus:outline-none"
         />
 
         <div className="flex items-center gap-1">
           {/* Status Indicator for URL modes */}
           {(inputMode === 'youtube' && youtubeStatus === 'ingesting') || (inputMode === 'web' && webUrlStatus === 'ingesting') ? (
-            <Loader2 className="mr-1 h-4 w-4 animate-spin text-[#ffc285]" />
+            <Loader2 className="mr-1 h-4 w-4 animate-spin text-[var(--ws-accent-soft)]" />
           ) : null}
 
           {isSending ? (
             <button
               type="button"
               onClick={onStopStream}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.06] text-white transition-colors hover:bg-white/[0.12]"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ws-line)]/10 bg-[var(--ws-overlay)]/[0.06] text-[var(--ws-ink)] transition-colors hover:bg-[var(--ws-overlay)]/[0.12]"
               aria-label="Stop generating"
             >
               <Square className="h-3.5 w-3.5 fill-current" />
@@ -852,7 +853,7 @@ function ChatInput({
               disabled={!input.trim()}
               className={cn(
                 'flex h-9 w-9 items-center justify-center rounded-xl transition-all',
-                input.trim() ? 'bg-white text-black shadow-[0_0_24px_-6px_rgba(255,194,133,0.7)] hover:bg-[#ffc285]' : 'bg-white/[0.04] text-gray-600'
+                input.trim() ? 'bg-[var(--ws-button)] text-[var(--ws-button-foreground)] shadow-[0_0_24px_-6px_rgba(var(--ws-accent-soft-rgb),0.7)] hover:bg-[var(--ws-accent-soft)]' : 'bg-[var(--ws-overlay)]/[0.04] text-gray-600'
               )}
               aria-label="Send"
             >
@@ -871,8 +872,8 @@ function ChatInput({
 export default function ResearchAssistantPage() {
   return (
     <Suspense fallback={
-      <div className="flex h-full items-center justify-center bg-[#0a0a0a]">
-        <Loader2 className="h-5 w-5 animate-spin text-[#ffc285]" />
+      <div className="flex h-full items-center justify-center bg-[var(--ws-surface-0a0a0a)]">
+        <Loader2 className="h-5 w-5 animate-spin text-[var(--ws-accent-soft)]" />
       </div>
     }>
       <ResearchAssistantContent />

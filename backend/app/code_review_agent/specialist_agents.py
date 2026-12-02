@@ -19,6 +19,7 @@ import threading
 import httpx
 from typing import Optional
 from langchain_core.runnables import RunnableConfig
+from app.core import llm_routing
 from app.core.llm_client import generate_text_cancellable, LLMCancelled
 from app.code_review_agent.state import ReviewState, Finding
 from app.code_review_agent.json_parsing import parse_list_reply
@@ -162,6 +163,9 @@ def _failure(e: Exception) -> tuple[bool, float, str]:
             return True, min(wait, MAX_RATE_LIMIT_WAIT_S), "the model provider is rate limiting requests (429)"
         if code >= 500:
             return True, 2, f"the model provider returned an error ({code})"
+        route = llm_routing.peek()
+        if route is not None and route.own_key:
+            return False, 0, str(e).rstrip(".")        # names the workspace's provider and the reason
         return False, 0, f"the model provider rejected the request ({code}); check the API key and model name"
     if isinstance(e, httpx.TransportError):
         return True, 2, "could not reach the model provider"

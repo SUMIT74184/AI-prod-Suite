@@ -4,18 +4,32 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useUser } from '@clerk/nextjs'
-import { Bell, User, Users } from 'lucide-react'
+import { BarChart3, Bell, Cpu, CreditCard, Palette, Plug, ShieldCheck, User, Users } from 'lucide-react'
 import { ModuleHeader, MonoLabel, ui } from '@/components/workspace/kit'
 import MembersPanel from '@/components/settings/members-panel'
 import NotificationsPanel from '@/components/settings/notifications-panel'
+import UsagePanel from '@/components/settings/usage-panel'
+import BillingPanel from '@/components/settings/billing-panel'
+import ParentalPanel from '@/components/settings/parental-panel'
+import AppearancePanel from '@/components/settings/appearance-panel'
+import IntegrationsPanel from '@/components/settings/integrations-panel'
+import AIPanel from '@/components/settings/ai-panel'
 import { useWorkspace } from '@/lib/workspace'
 import { cn } from '@/lib/utils'
 
+// Grouped like a dashboard sidebar: you, the workspace, and what it connects to
 const NAV = [
-  { id: 'account', icon: User, label: 'Account' },
-  { id: 'members', icon: Users, label: 'Members' },
-  { id: 'notifications', icon: Bell, label: 'Notifications' },
+  { id: 'account', icon: User, label: 'Account', group: 'You' },
+  { id: 'appearance', icon: Palette, label: 'Appearance', group: 'You' },
+  { id: 'members', icon: Users, label: 'Members', group: 'Workspace' },
+  { id: 'ai', icon: Cpu, label: 'AI models', group: 'Workspace' },
+  { id: 'usage', icon: BarChart3, label: 'Usage', group: 'Workspace' },
+  { id: 'billing', icon: CreditCard, label: 'Billing', group: 'Workspace' },
+  { id: 'parental', icon: ShieldCheck, label: 'Parental controls', group: 'Workspace' },
+  { id: 'notifications', icon: Bell, label: 'Notifications', group: 'Connections' },
+  { id: 'integrations', icon: Plug, label: 'Integrations', group: 'Connections' },
 ] as const
+const GROUPS = ['You', 'Workspace', 'Connections'] as const
 
 type Tab = (typeof NAV)[number]['id']
 
@@ -25,7 +39,7 @@ function AccountPanel() {
     <div className="space-y-6">
       <section className="ws-panel p-6">
         <MonoLabel index="01">Account</MonoLabel>
-        <h2 className="mb-6 mt-2 text-[19px] tracking-tight text-white">Profile Information</h2>
+        <h2 className="mb-6 mt-2 text-[19px] tracking-tight text-[var(--ws-ink)]">Profile Information</h2>
         <div className="space-y-5">
           <div>
             <label className={cn(ui.mono, 'mb-2 block')}>Display Name</label>
@@ -47,7 +61,7 @@ function AccountPanel() {
               className="ws-field h-10 w-full max-w-md px-3.5 text-[14px]"
             />
             <p className="mt-2 text-[12px] text-gray-600">
-              Your name and email are managed in your account menu (your avatar in the sidebar). Workspace invites are matched to this
+              Your name and email are managed in your account menu (your avatar in the top bar). Workspace invites are matched to this
               email once it&apos;s verified.
             </p>
           </div>
@@ -78,7 +92,7 @@ function Settings() {
   const tab: Tab = NAV.some(n => n.id === requested) ? (requested as Tab) : 'account'
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#0a0a0a]">
+    <div className="flex h-full flex-col overflow-hidden bg-[var(--ws-surface-0a0a0a)]">
       <ModuleHeader
         index="S.00"
         section="Configuration"
@@ -87,26 +101,32 @@ function Settings() {
       />
 
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto grid max-w-5xl grid-cols-1 gap-8 px-6 py-10 md:grid-cols-[200px_1fr]">
-          <nav className="space-y-0.5" aria-label="Settings sections">
-            {NAV.map(item => {
-              const active = item.id === tab
-              return (
-                <Link
-                  key={item.id}
-                  href={`/modules/settings?tab=${item.id}`}
-                  aria-current={active ? 'page' : undefined}
-                  className={cn(
-                    'relative flex w-full items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] transition-colors',
-                    active ? 'bg-white/[0.05] text-white' : 'text-gray-400 hover:bg-white/[0.03] hover:text-white'
-                  )}
-                >
-                  {active && <span className="absolute -left-3 top-1/2 h-5 w-[2px] -translate-y-1/2 rounded-full bg-[#ff7a17] shadow-[0_0_10px_#ff7a17]" />}
-                  <item.icon className={cn('h-4 w-4', active ? 'text-[#ffc285]' : 'text-gray-500')} strokeWidth={1.75} />
-                  {item.label}
-                </Link>
-              )
-            })}
+        <div className="mx-auto grid max-w-5xl grid-cols-1 gap-8 px-6 py-10 md:grid-cols-[210px_1fr]">
+          <nav aria-label="Settings sections">
+            {GROUPS.map(group => (
+              <div key={group} className="mb-4">
+                <p className="mb-1 px-3 text-[11.5px] font-medium text-gray-500">{group}</p>
+                <div className="space-y-px">
+                  {NAV.filter(n => n.group === group).map(item => {
+                    const active = item.id === tab
+                    return (
+                      <Link
+                        key={item.id}
+                        href={`/modules/settings?tab=${item.id}`}
+                        aria-current={active ? 'page' : undefined}
+                        className={cn(
+                          'flex h-8 w-full items-center gap-2.5 rounded-lg px-3 text-[13.5px] transition-colors',
+                          active ? 'bg-[var(--ws-overlay)]/[0.07] text-[var(--ws-ink)]' : 'text-gray-400 hover:bg-[var(--ws-overlay)]/[0.04] hover:text-[var(--ws-ink)]'
+                        )}
+                      >
+                        <item.icon className={cn('h-4 w-4', active ? 'text-[var(--ws-accent-soft)]' : 'text-gray-500')} strokeWidth={1.75} />
+                        {item.label}
+                      </Link>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
           </nav>
 
           <div>
@@ -114,6 +134,12 @@ function Settings() {
             {/* Keyed by workspace so the panels reload if it changes */}
             {tab === 'members' && <MembersPanel key={current?.id} />}
             {tab === 'notifications' && <NotificationsPanel key={current?.id} />}
+            {tab === 'appearance' && <AppearancePanel />}
+            {tab === 'usage' && <UsagePanel key={current?.id} />}
+            {tab === 'billing' && <BillingPanel key={current?.id} />}
+            {tab === 'parental' && <ParentalPanel />}
+            {tab === 'integrations' && <IntegrationsPanel key={current?.id} />}
+            {tab === 'ai' && <AIPanel key={current?.id} />}
           </div>
         </div>
       </div>

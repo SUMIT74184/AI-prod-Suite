@@ -15,6 +15,7 @@ from app.prompt_playground.schemas.execution_schema import (
 from app.prompt_playground.utils.variable_parser import render_prompt
 from app.prompt_playground.utils.pricing import calculate_cost
 from app.prompt_playground.llm.factory import LLMAdapterFactory
+from app.prompt_playground.llm.workspace_key_adapter import WorkspaceKeyAdapter
 from app.prompt_playground.repositories.prompt_repository import PromptRepository
 from app.core.auth import AuthContext
 
@@ -28,8 +29,9 @@ class ExecutionService:
 
         # Get adapter for selected provider / model
         adapter = LLMAdapterFactory.get_adapter(
-            provider=request.llm_config.provider, 
-            model=request.llm_config.model
+            provider=request.llm_config.provider,
+            model=request.llm_config.model,
+            workspace_id=ctx.workspace_id,
         )
 
         # Execute completion
@@ -69,7 +71,8 @@ class ExecutionService:
         rendered_user, _ = render_prompt(request.user_prompt, request.variables)
 
         async def run_single_config(config: ModelConfig) -> ExecuteResponse:
-            adapter = LLMAdapterFactory.get_adapter(provider=config.provider, model=config.model)
+            adapter = LLMAdapterFactory.get_adapter(provider=config.provider, model=config.model,
+                                                    workspace_id=ctx.workspace_id)
             res = await adapter.generate(
                 system_prompt=rendered_sys,
                 user_prompt=rendered_user,
@@ -112,9 +115,12 @@ class ExecutionService:
 
         adapter = LLMAdapterFactory.get_adapter(
             provider=request.llm_config.provider,
-            model=request.llm_config.model
+            model=request.llm_config.model,
+            workspace_id=ctx.workspace_id,
         )
 
+        # "key:<id>" -> the key's name, for the metrics and the run history
+        provider_name = adapter.cred.name if isinstance(adapter, WorkspaceKeyAdapter) else request.llm_config.provider
         start_time = time.time()
         full_output = ""
 
@@ -139,7 +145,7 @@ class ExecutionService:
                 "output_tokens": out_tokens,
                 "total_tokens": in_tokens + out_tokens,
                 "estimated_cost_usd": cost,
-                "provider": request.llm_config.provider,
+                "provider": provider_name,
                 "model": request.llm_config.model
             }
             yield f"data: {json.dumps(metrics_event)}\n\n"
@@ -150,7 +156,7 @@ class ExecutionService:
                     ctx=ctx,
                     prompt_id=request.prompt_id,
                     version_id=None,
-                    provider=request.llm_config.provider,
+                    provider=provider_name,
                     model=request.llm_config.model,
                     latency_ms=round(elapsed * 1000, 2),
                     input_tokens=in_tokens,

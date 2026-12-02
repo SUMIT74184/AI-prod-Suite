@@ -1,14 +1,14 @@
 """
 routers/notifications.py
 ========================
-Slack and Discord notifications for the current workspace.
+Slack, Discord, Microsoft Teams and generic webhook notifications for the current workspace.
 
     GET    /api/py/notifications                      channels (URL masked) and the event list
     PUT    /api/py/notifications/channels/{kind}      save a webhook URL, events, on/off (owner)
     DELETE /api/py/notifications/channels/{kind}      remove it (owner)
     POST   /api/py/notifications/channels/{kind}/test send a test message now (owner)
 
-kind is "slack" or "discord". The webhook URL is a secret: anyone holding it
+kind is "slack", "discord", "teams" or "webhook". The webhook URL is a secret: anyone holding it
 can post into the channel. It is encrypted at rest (core/crypto.py) and never
 returned by the API; the page shows only a short hint.
 """
@@ -30,8 +30,14 @@ from app.notifications import service
 
 router = APIRouter(prefix="/api/py/notifications", tags=["Notifications"])
 
-Kind = Literal["slack", "discord"]
+Kind = Literal["slack", "discord", "teams", "webhook"]
 TEST_COOLDOWN_S = 10
+EXAMPLES = {
+    "slack": "https://hooks.slack.com/services/…",
+    "discord": "https://discord.com/api/webhooks/…",
+    "teams": "https://….logic.azure.com/workflows/…/triggers/manual/paths/invoke?…",
+    "webhook": "https://example.com/hooks/prodsuite",
+}
 _last_test: Dict[str, float] = {}
 _last_test_lock = threading.Lock()
 
@@ -87,14 +93,10 @@ def save_channel(kind: Kind, req: ChannelRequest, ctx: AuthContext = Depends(req
     values = {"events": events, "enabled": req.enabled, "updated_at": func.now()}
     url = (req.webhook_url or "").strip()
     if url:
-        detected = service.detect_kind(url)
-        if detected is None:
-            example = "https://hooks.slack.com/services/…" if kind == "slack" else "https://discord.com/api/webhooks/…"
-            raise HTTPException(status_code=400, detail=f"That isn't a {kind.capitalize()} incoming webhook URL. "
-                                                        f"It should look like {example}")
-        if detected != kind:
-            raise HTTPException(status_code=400, detail=f"That's a {detected.capitalize()} webhook URL; "
-                                                        f"add it under {detected.capitalize()} instead.")
+        problem = service.valid_for(kind, url)
+        if problem:
+            raise HTTPException(status_code=400, detail=f"{problem} It should look like {EXAMPLES[kind]}"
+                                if problem.startswith("That isn't") else problem)
         values.update(webhook_url_encrypted=crypto.encrypt(url), url_hint=service.url_hint(url),
                       last_error=None)
 

@@ -372,6 +372,19 @@ def list_runs(workflow_id: str, status: Optional[str] = None, cursor: Optional[d
     return {"items": items, "next_cursor": items[-1]["created_at"] if len(rows) > limit else None}
 
 
+@router.get("/workflow-runs")
+def list_workspace_runs(status: Optional[List[Literal["queued", "running", "succeeded", "failed", "cancelled"]]] = Query(None),
+                        limit: int = Query(default=20, ge=1, le=100),
+                        ctx: AuthContext = Depends(require_role("viewer"))) -> Dict[str, Any]:
+    """Newest runs across every workflow in the workspace (for the home dashboard)."""
+    rows = store.list_workspace_runs(ctx.workspace_id, status, limit)
+    return {"items": [{"id": str(r["id"]), "workflow_id": str(r["workflow_id"]), "workflow_name": r["workflow_name"],
+                       "status": r["status"], "version": r["version"], "trigger_type": r["trigger_type"],
+                       "source": r["source"], "error": r["error"], "error_node_id": r["error_node_id"],
+                       "created_at": _iso(r["created_at"]), "started_at": _iso(r["started_at"]),
+                       "finished_at": _iso(r["finished_at"])} for r in rows]}
+
+
 def _get_run_or_404(ctx: AuthContext, run_id: str) -> Dict[str, Any]:
     run = store.get_run(ctx.workspace_id, run_id)
     if run is None:

@@ -57,14 +57,14 @@ function SetupCallback() {
   const smee = app?.webhook_url?.startsWith('https://smee.io/')
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#0a0a0a]">
+    <div className="flex h-full flex-col overflow-hidden bg-[var(--ws-surface-0a0a0a)]">
       <ModuleHeader
         index="M.02"
         section="Engineering · Pull requests"
         title="GitHub App"
         accent="setup"
         leading={
-          <Link href="/modules/code-reviewer/github" className={cn(ui.iconBtn, 'border border-white/[0.08]')} aria-label="Back to PR reviews">
+          <Link href="/modules/code-reviewer/github" className={cn(ui.iconBtn, 'border border-[var(--ws-line)]/[0.08]')} aria-label="Back to PR reviews">
             <ArrowLeft className="h-4 w-4" />
           </Link>
         }
@@ -88,7 +88,7 @@ function SetupCallback() {
           {app && (
             <section className={cn(ui.card, 'space-y-6 p-6')}>
               <div>
-                <p className="flex items-center gap-2 text-[17px] text-white">
+                <p className="flex items-center gap-2 text-[17px] text-[var(--ws-ink)]">
                   <CheckCircle2 className="h-5 w-5 text-emerald-300" /> GitHub App created
                 </p>
                 <p className="mt-2 text-[13.5px] text-gray-400">
@@ -101,7 +101,7 @@ function SetupCallback() {
               {smee && app.webhook_url && (
                 <div>
                   <p className="mb-2 text-[13.5px] text-gray-300">
-                    <span className="text-[#ffc285]">1.</span> Run this in a terminal and keep it open while you test, so GitHub&apos;s
+                    <span className="text-[var(--ws-accent-soft)]">1.</span> Run this in a terminal and keep it open while you test, so GitHub&apos;s
                     events reach your computer:
                   </p>
                   <CommandLine command={smeeCommand(app.webhook_url)} />
@@ -110,7 +110,7 @@ function SetupCallback() {
 
               <div>
                 <p className="mb-3 text-[13.5px] text-gray-300">
-                  {smee && <span className="text-[#ffc285]">2. </span>}
+                  {smee && <span className="text-[var(--ws-accent-soft)]">2. </span>}
                   Install the app on the repositories you want reviewed. That links them to this workspace.
                 </p>
                 <div className="flex flex-wrap gap-2">

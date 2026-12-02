@@ -1,5 +1,13 @@
-# tools package — External I/O adapters (search engine, web scraper)
-from app.web_research_agent.tools.search_engine import web_search
-from app.web_research_agent.tools.scraper import fetch_page_content
+# tools package — external I/O (search providers, page fetching) and passage ranking
+from app.web_research_agent.tools.academic import academic_search
+from app.web_research_agent.tools.ranking import select_passages, terms
+from app.web_research_agent.tools.scraper import FetchedPage, fetch_many, fetch_page, fetch_page_content
+from app.web_research_agent.tools.search_engine import (
+    SearchOutcome, SearchRequest, configured_providers, search, search_many, web_search,
+)
 
-__all__ = ["web_search", "fetch_page_content"]
+__all__ = [
+    "academic_search", "select_passages", "terms",
+    "FetchedPage", "fetch_many", "fetch_page", "fetch_page_content",
+    "SearchOutcome", "SearchRequest", "configured_providers", "search", "search_many", "web_search",
+]

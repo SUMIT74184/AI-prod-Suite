@@ -16,8 +16,8 @@ import {
 function CopyBlock({ code, language = 'bash' }: { code: string; language?: string }) {
   const [copied, setCopied] = useState(false)
   return (
-    <div className="group relative overflow-hidden rounded-xl border border-white/[0.08] bg-[#0c0d0f]">
-      <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-2">
+    <div className="group relative overflow-hidden rounded-xl border border-[var(--ws-line)]/[0.08] bg-[var(--ws-surface-0c0d0f)]">
+      <div className="flex items-center justify-between border-b border-[var(--ws-line)]/[0.06] px-4 py-2">
         <span className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-gray-500">
           <Terminal className="h-3 w-3" />
           {language}
@@ -28,7 +28,7 @@ function CopyBlock({ code, language = 'bash' }: { code: string; language?: strin
             setCopied(true)
             setTimeout(() => setCopied(false), 2000)
           }}
-          className="flex items-center gap-1.5 rounded-full px-2 py-0.5 font-mono text-[10.5px] uppercase tracking-wider text-gray-500 transition-colors hover:bg-white/[0.06] hover:text-white"
+          className="flex items-center gap-1.5 rounded-full px-2 py-0.5 font-mono text-[10.5px] uppercase tracking-wider text-gray-500 transition-colors hover:bg-[var(--ws-overlay)]/[0.06] hover:text-[var(--ws-ink)]"
         >
           {copied ? <><Check className="h-3 w-3 text-emerald-400" /> <span className="text-emerald-400">Copied</span></> : <><Copy className="h-3 w-3" /> Copy</>}
         </button>
@@ -41,8 +41,8 @@ function CopyBlock({ code, language = 'bash' }: { code: string; language?: strin
 function SectionTitle({ index, children }: { index: string; children: ReactNode }) {
   return (
     <div className="mb-5 flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.18em] text-gray-500">
-      <span className="text-[#ff7a17]">{index}</span>
-      <span className="h-px w-8 bg-white/15" />
+      <span className="text-[var(--ws-accent-soft)]">{index}</span>
+      <span className="h-px w-8 bg-[var(--ws-overlay)]/15" />
       {children}
     </div>
   )
@@ -58,18 +58,18 @@ function Section({ id, index, title, children }: { id: string; index: string; ti
 }
 
 function C({ children }: { children: ReactNode }) {
-  return <code className="rounded-md border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[12.5px] text-[#ffc285]">{children}</code>
+  return <code className="rounded-md border border-[var(--ws-line)]/[0.08] bg-[var(--ws-overlay)]/[0.04] px-1.5 py-0.5 font-mono text-[12.5px] text-[var(--ws-accent-soft)]">{children}</code>
 }
 
 function H({ children }: { children: ReactNode }) {
-  return <h3 className="pt-2 text-[16px] tracking-tight text-white">{children}</h3>
+  return <h3 className="pt-2 text-[16px] tracking-tight text-[var(--ws-ink)]">{children}</h3>
 }
 
 function Note({ tone = 'info', children }: { tone?: 'info' | 'warn'; children: ReactNode }) {
   return (
     <div className={tone === 'warn'
       ? 'flex gap-3 rounded-xl border border-amber-400/20 bg-amber-500/[0.05] p-4 text-[13.5px] text-amber-100/90'
-      : 'flex gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 text-[13.5px] text-gray-300'}>
+      : 'flex gap-3 rounded-xl border border-[var(--ws-line)]/[0.08] bg-[var(--ws-overlay)]/[0.02] p-4 text-[13.5px] text-gray-300'}>
       {tone === 'warn' ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" /> : <Shield className="mt-0.5 h-4 w-4 shrink-0 text-[#c4b5fd]" />}
       <div>{children}</div>
     </div>
@@ -78,10 +78,10 @@ function Note({ tone = 'info', children }: { tone?: 'info' | 'warn'; children: R
 
 function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
   return (
-    <div className="overflow-x-auto rounded-2xl border border-white/[0.08]">
+    <div className="overflow-x-auto rounded-2xl border border-[var(--ws-line)]/[0.08]">
       <table className="w-full text-[13.5px]">
-        <thead className="bg-white/[0.03]">
-          <tr className="border-b border-white/[0.08]">
+        <thead className="bg-[var(--ws-overlay)]/[0.03]">
+          <tr className="border-b border-[var(--ws-line)]/[0.08]">
             {head.map(h => (
               <th key={h} className="px-4 py-3 text-left font-mono text-[10.5px] font-normal uppercase tracking-[0.14em] text-gray-500">{h}</th>
             ))}
@@ -89,7 +89,7 @@ function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={i} className={i < rows.length - 1 ? 'border-b border-white/[0.05]' : ''}>
+            <tr key={i} className={i < rows.length - 1 ? 'border-b border-[var(--ws-line)]/[0.05]' : ''}>
               {r.map((cell, j) => (
                 <td key={j} className={j === 0 ? 'whitespace-nowrap px-4 py-3 text-gray-200' : 'px-4 py-3 text-gray-400'}>{cell}</td>
               ))}
@@ -122,13 +122,13 @@ const TOC = [
 
 export default function CodeReviewerDocsPage() {
   return (
-    <div className="flex-1 overflow-y-auto bg-[#0a0a0a]">
+    <div className="flex-1 overflow-y-auto bg-[var(--ws-surface-0a0a0a)]">
       <div className="relative">
         <div className="lab-grid-bg lab-grid-fade pointer-events-none absolute inset-x-0 top-0 h-[420px] opacity-70" />
-        <div className="pointer-events-none absolute left-1/2 top-10 h-64 w-[640px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(255,122,23,0.14),rgba(124,58,237,0.07),transparent)] blur-2xl" />
+        <div className="pointer-events-none absolute left-1/2 top-10 h-64 w-[640px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(var(--ws-accent-rgb),0.14),rgba(124,58,237,0.07),transparent)] blur-2xl" />
 
         <div className="relative mx-auto max-w-3xl px-6 py-10">
-          <Link href="/modules/code-reviewer" className="group mb-12 inline-flex items-center gap-2 text-[13px] text-gray-500 transition-colors hover:text-white">
+          <Link href="/modules/code-reviewer" className="group mb-12 inline-flex items-center gap-2 text-[13px] text-gray-500 transition-colors hover:text-[var(--ws-ink)]">
             <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5" />
             Back to Code Reviewer
           </Link>
@@ -136,8 +136,8 @@ export default function CodeReviewerDocsPage() {
           {/* Hero */}
           <div className="lab-enter mb-10">
             <SectionTitle index="DOCS">Code Reviewer</SectionTitle>
-            <h1 className="text-[44px] leading-[1.04] tracking-[-0.035em] text-white">
-              Code Reviewer <span className="text-[#ffc285]">docs</span>
+            <h1 className="text-[44px] leading-[1.04] tracking-[-0.035em] text-[var(--ws-ink)]">
+              Code Reviewer <span className="text-[var(--ws-accent-soft)]">docs</span>
             </h1>
             <p className="mt-5 max-w-xl text-[16px] leading-relaxed text-gray-400">
               Find bugs, security holes and performance problems before they ship. Review a snippet, a whole repository, or
@@ -146,28 +146,28 @@ export default function CodeReviewerDocsPage() {
           </div>
 
           {/* Four ways */}
-          <div className="lab-enter mb-10 grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.06] sm:grid-cols-2" style={{ animationDelay: '100ms' }}>
+          <div className="lab-enter mb-10 grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-[var(--ws-line)]/[0.08] bg-[var(--ws-overlay)]/[0.06] sm:grid-cols-2" style={{ animationDelay: '100ms' }}>
             {WAYS.map(w => (
-              <div key={w.title} className="flex flex-col gap-2 bg-[#0b0b0c] p-5">
-                <w.icon className="h-4 w-4 text-[#ff7a17]" strokeWidth={1.75} />
-                <h3 className="text-[15px] tracking-tight text-white">{w.title}</h3>
+              <div key={w.title} className="flex flex-col gap-2 bg-[var(--ws-surface-0b0b0c)] p-5">
+                <w.icon className="h-4 w-4 text-[var(--ws-accent-soft)]" strokeWidth={1.75} />
+                <h3 className="text-[15px] tracking-tight text-[var(--ws-ink)]">{w.title}</h3>
                 <p className="text-[13px] leading-relaxed text-gray-500">{w.body}</p>
                 <div className="mt-auto flex gap-4 pt-1 text-[12.5px]">
-                  <a href={w.anchor} className="text-gray-400 hover:text-white">Read how</a>
-                  {w.href.startsWith('/') && <Link href={w.href} className="text-[#ffc285] hover:underline">Open</Link>}
+                  <a href={w.anchor} className="text-gray-400 hover:text-[var(--ws-ink)]">Read how</a>
+                  {w.href.startsWith('/') && <Link href={w.href} className="text-[var(--ws-accent-soft)] hover:underline">Open</Link>}
                 </div>
               </div>
             ))}
           </div>
 
           {/* Contents */}
-          <nav aria-label="On this page" className="mb-16 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-5">
+          <nav aria-label="On this page" className="mb-16 rounded-2xl border border-[var(--ws-line)]/[0.08] bg-[var(--ws-overlay)]/[0.02] p-5">
             <p className="mb-3 font-mono text-[10.5px] uppercase tracking-[0.16em] text-gray-500">On this page</p>
             <ol className="grid gap-x-6 gap-y-1.5 text-[13.5px] sm:grid-cols-2">
               {TOC.map(([id, label], i) => (
                 <li key={id}>
-                  <a href={`#${id}`} className="text-gray-400 hover:text-white">
-                    <span className="mr-2 font-mono text-[11px] text-[#ff7a17]">{String(i + 1).padStart(2, '0')}</span>{label}
+                  <a href={`#${id}`} className="text-gray-400 hover:text-[var(--ws-ink)]">
+                    <span className="mr-2 font-mono text-[11px] text-[var(--ws-accent-soft)]">{String(i + 1).padStart(2, '0')}</span>{label}
                   </a>
                 </li>
               ))}
@@ -179,10 +179,10 @@ export default function CodeReviewerDocsPage() {
               The editor, repository reviews and pull request reviews all run the same review pipeline on the server:
             </p>
             <ol className="list-decimal space-y-1.5 pl-5 text-gray-300">
-              <li><span className="text-white">Context</span>: gathers the code to review and the files around it.</li>
-              <li><span className="text-white">Review</span>: one model call looks at the code through five lenses: bugs, security, performance, architecture and code quality.</li>
-              <li><span className="text-white">Validate and de-duplicate</span>: drops findings that don&apos;t point at real code and merges ones reported twice.</li>
-              <li><span className="text-white">Report</span>: scores the code and keeps suggested fixes for the serious findings.</li>
+              <li><span className="text-[var(--ws-ink)]">Context</span>: gathers the code to review and the files around it.</li>
+              <li><span className="text-[var(--ws-ink)]">Review</span>: one model call looks at the code through five lenses: bugs, security, performance, architecture and code quality.</li>
+              <li><span className="text-[var(--ws-ink)]">Validate and de-duplicate</span>: drops findings that don&apos;t point at real code and merges ones reported twice.</li>
+              <li><span className="text-[var(--ws-ink)]">Report</span>: scores the code and keeps suggested fixes for the serious findings.</li>
             </ol>
             <p>Each finding has a severity, the line it refers to and an explanation. A review also gives you:</p>
             <ul className="list-disc space-y-1.5 pl-5">
@@ -209,9 +209,9 @@ export default function CodeReviewerDocsPage() {
 
           <Section id="web" index="02" title="Review code in the editor">
             <ol className="list-decimal space-y-1.5 pl-5">
-              <li>Open <Link href="/modules/code-reviewer" className="text-[#ffc285] hover:underline">Code Reviewer</Link>.</li>
+              <li>Open <Link href="/modules/code-reviewer" className="text-[var(--ws-accent-soft)] hover:underline">Code Reviewer</Link>.</li>
               <li>Paste code, or drag a file onto the editor (or use Upload).</li>
-              <li>Click <span className="text-white">Run review</span>. Progress shows step by step, then the report opens with Findings, Fixes, Tests and Summary tabs.</li>
+              <li>Click <span className="text-[var(--ws-ink)]">Run review</span>. Progress shows step by step, then the report opens with Findings, Fixes, Tests and Summary tabs.</li>
             </ol>
             <p>
               Each review is saved in the current workspace and listed under Code Reviewer in the sidebar, so teammates in a
@@ -221,13 +221,13 @@ export default function CodeReviewerDocsPage() {
 
           <Section id="repo" index="03" title="Review a repository">
             <ol className="list-decimal space-y-1.5 pl-5">
-              <li>Open <Link href="/modules/code-reviewer/integrations" className="text-[#ffc285] hover:underline">Git Integrations</Link>.</li>
+              <li>Open <Link href="/modules/code-reviewer/integrations" className="text-[var(--ws-accent-soft)] hover:underline">Git Integrations</Link>.</li>
               <li>Paste an https URL such as <C>https://github.com/owner/repo</C>. GitHub, GitLab and Bitbucket are supported.</li>
               <li>For a private repository, add an access token with read access to its code. The token is used for this one clone and is never stored.</li>
             </ol>
             <p>
               The repository is cloned on the server and the most relevant source files are reviewed. Large repositories are
-              reviewed only in part: see <a href="#limits" className="text-[#ffc285] hover:underline">Limits</a>. For a
+              reviewed only in part: see <a href="#limits" className="text-[var(--ws-accent-soft)] hover:underline">Limits</a>. For a
               thorough review of a big project, review its pull requests instead, so each change is reviewed while it&apos;s small.
             </p>
             <p>
@@ -246,20 +246,20 @@ export default function CodeReviewerDocsPage() {
 
             <H>1. Create the GitHub App (an admin, once)</H>
             <p>
-              Open <Link href="/modules/code-reviewer/github" className="text-[#ffc285] hover:underline">Code Reviewer → Connect GitHub</Link>.
-              If the app isn&apos;t set up yet, a platform admin sees a <span className="text-white">Set up the GitHub App</span> form:
+              Open <Link href="/modules/code-reviewer/github" className="text-[var(--ws-accent-soft)] hover:underline">Code Reviewer → Connect GitHub</Link>.
+              If the app isn&apos;t set up yet, a platform admin sees a <span className="text-[var(--ws-ink)]">Set up the GitHub App</span> form:
             </p>
             <ol className="list-decimal space-y-1.5 pl-5">
               <li>Pick a name (it must be unique on GitHub; reviews are posted as <C>name[bot]</C>) and whether your account or an organization owns it.</li>
-              <li>Set the webhook URL. On a server, use its public address (it&apos;s filled in for you). On your own computer, click <span className="text-white">Create a smee.io channel</span>.</li>
-              <li>Click <span className="text-white">Create GitHub App</span>, then confirm on GitHub. You&apos;re sent back and the app is ready; its keys are stored encrypted.</li>
+              <li>Set the webhook URL. On a server, use its public address (it&apos;s filled in for you). On your own computer, click <span className="text-[var(--ws-ink)]">Create a smee.io channel</span>.</li>
+              <li>Click <span className="text-[var(--ws-ink)]">Create GitHub App</span>, then confirm on GitHub. You&apos;re sent back and the app is ready; its keys are stored encrypted.</li>
             </ol>
             <p>
               The app asks only for what it needs: read and write access to pull requests (to post reviews), read-only access to code,
               and the pull request event. Admins are the verified emails in <C>ADMIN_EMAILS</C> in <C>backend/.env</C>.
             </p>
             <Note tone="warn">
-              <span className="text-white">Testing on your own computer?</span> GitHub can&apos;t reach <C>localhost</C>, so its events
+              <span className="text-[var(--ws-ink)]">Testing on your own computer?</span> GitHub can&apos;t reach <C>localhost</C>, so its events
               go through the smee.io channel. Keep this running in a terminal, or pull requests won&apos;t be reviewed (the PR reviews
               page shows the exact command for your channel):
               <div className="mt-3">
@@ -269,11 +269,11 @@ export default function CodeReviewerDocsPage() {
 
             <H>2. Connect your repositories (any editor)</H>
             <ol className="list-decimal space-y-1.5 pl-5">
-              <li>On the same page click <span className="text-white">Install on GitHub</span>, choose the account and the repositories, and approve.</li>
+              <li>On the same page click <span className="text-[var(--ws-ink)]">Install on GitHub</span>, choose the account and the repositories, and approve.</li>
               <li>GitHub sends you back and the installation is linked to your <span className="text-gray-200">current workspace</span>. Switch workspace first if it should belong to a team.</li>
-              <li>If the app is already installed on that account, use <span className="text-white">Already installed? Link it</span> instead.</li>
+              <li>If the app is already installed on that account, use <span className="text-[var(--ws-ink)]">Already installed? Link it</span> instead.</li>
             </ol>
-            <p>To change which repositories are reviewed later, use <span className="text-white">Choose repositories</span> next to the account.</p>
+            <p>To change which repositories are reviewed later, use <span className="text-[var(--ws-ink)]">Choose repositories</span> next to the account.</p>
 
             <H>When a pull request is reviewed</H>
             <Table
@@ -287,18 +287,18 @@ export default function CodeReviewerDocsPage() {
               ]}
             />
             <p>
-              Progress and results appear in the <span className="text-white">Recent pull request reviews</span> list on the PR reviews
+              Progress and results appear in the <span className="text-[var(--ws-ink)]">Recent pull request reviews</span> list on the PR reviews
               page, with a link to the review on GitHub.
             </p>
           </Section>
 
           <Section id="notify" index="05" title="Slack and Discord notifications">
             <p className="flex items-start gap-2">
-              <Bell className="mt-1 h-4 w-4 shrink-0 text-[#ffc285]" />
+              <Bell className="mt-1 h-4 w-4 shrink-0 text-[var(--ws-accent-soft)]" />
               <span>
                 A workspace owner can post a message to Slack or Discord each time a pull request review is posted. Open{' '}
-                <Link href="/modules/settings?tab=notifications" className="text-[#ffc285] hover:underline">Settings → Notifications</Link>,
-                paste an incoming webhook URL, choose the events, then click <span className="text-white">Send test message</span>.
+                <Link href="/modules/settings?tab=notifications" className="text-[var(--ws-accent-soft)] hover:underline">Settings → Notifications</Link>,
+                paste an incoming webhook URL, choose the events, then click <span className="text-[var(--ws-ink)]">Send test message</span>.
                 The message shows the repository, PR title, health score and findings by severity, and links to the review.
               </span>
             </p>
@@ -306,11 +306,11 @@ export default function CodeReviewerDocsPage() {
 
           <Section id="roles" index="06" title="Workspaces and roles">
             <p className="flex items-start gap-2">
-              <Users className="mt-1 h-4 w-4 shrink-0 text-[#ffc285]" />
+              <Users className="mt-1 h-4 w-4 shrink-0 text-[var(--ws-accent-soft)]" />
               <span>
                 Reviews, connected GitHub accounts and notification settings belong to a workspace. Everyone in a team workspace
                 sees them. Switch workspace from the menu at the top of the sidebar; invite people in{' '}
-                <Link href="/modules/settings?tab=members" className="text-[#ffc285] hover:underline">Settings → Members</Link>.
+                <Link href="/modules/settings?tab=members" className="text-[var(--ws-accent-soft)] hover:underline">Settings → Members</Link>.
               </span>
             </p>
             <Table
@@ -330,7 +330,7 @@ export default function CodeReviewerDocsPage() {
               security, improvements, complexity and refactoring.
             </p>
             <Note tone="warn">
-              The CLI is separate from the rest of Code Reviewer. It calls Gemini directly with <span className="text-white">your own
+              The CLI is separate from the rest of Code Reviewer. It calls Gemini directly with <span className="text-[var(--ws-ink)]">your own
               API key</span>, uses a simpler single-prompt review (no health score, fixes or tests), and its results aren&apos;t
               saved to your workspace. Your code is sent to Google&apos;s Gemini API.
             </Note>
@@ -340,7 +340,7 @@ export default function CodeReviewerDocsPage() {
             <CopyBlock code={`cd frontend\npnpm install\nnpm link`} />
             <p>
               Then give it a Gemini API key (free from{' '}
-              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="text-[#ffc285] underline decoration-white/20 underline-offset-4">Google AI Studio</a>).
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="text-[var(--ws-accent-soft)] underline decoration-white/20 underline-offset-4">Google AI Studio</a>).
               The CLI reads <C>GEMINI_API_KEY</C> from the environment, or from a <C>.env</C> file in the folder you run it from:
             </p>
             <CopyBlock code="export GEMINI_API_KEY=your_gemini_api_key_here" />
@@ -388,7 +388,7 @@ export default function CodeReviewerDocsPage() {
                 ['A review failed or timed out', 'The model provider was slow or out of quota. Run it again; for pull requests, push a new commit or close and reopen the PR.'],
               ] as const).map(([q, a]) => (
                 <div key={q}>
-                  <dt className="text-[14.5px] text-white">{q}</dt>
+                  <dt className="text-[14.5px] text-[var(--ws-ink)]">{q}</dt>
                   <dd className="mt-1">{a}</dd>
                 </div>
               ))}
@@ -396,15 +396,15 @@ export default function CodeReviewerDocsPage() {
           </Section>
 
           {/* Bottom CTA */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-gradient-to-br from-[#ff7a17]/[0.08] via-transparent to-transparent p-6">
-            <p className="text-[18px] tracking-tight text-white">
-              Ready to start <span className="text-[#ffc285]">reviewing?</span>
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--ws-line)]/[0.08] bg-gradient-to-br from-[var(--ws-accent)]/[0.08] via-transparent to-transparent p-6">
+            <p className="text-[18px] tracking-tight text-[var(--ws-ink)]">
+              Ready to start <span className="text-[var(--ws-accent-soft)]">reviewing?</span>
             </p>
             <div className="flex flex-wrap gap-2">
-              <Link href="/modules/code-reviewer/github" className="inline-flex items-center gap-2 rounded-full border border-white/[0.12] px-4 py-2 text-[13.5px] text-gray-200 transition-colors hover:border-white/30 hover:text-white">
+              <Link href="/modules/code-reviewer/github" className="inline-flex items-center gap-2 rounded-full border border-[var(--ws-line)]/[0.12] px-4 py-2 text-[13.5px] text-gray-200 transition-colors hover:border-[var(--ws-line)]/30 hover:text-[var(--ws-ink)]">
                 <GitPullRequest className="h-3.5 w-3.5" /> Connect GitHub
               </Link>
-              <Link href="/modules/code-reviewer" className="group inline-flex items-center gap-2 rounded-full bg-white px-5 py-2 text-[13.5px] text-black transition-all hover:bg-[#ffc285]">
+              <Link href="/modules/code-reviewer" className="group inline-flex items-center gap-2 rounded-full bg-[var(--ws-button)] px-5 py-2 text-[13.5px] text-[var(--ws-button-foreground)] transition-all hover:bg-[var(--ws-accent-soft)]">
                 Open Code Reviewer
                 <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
               </Link>

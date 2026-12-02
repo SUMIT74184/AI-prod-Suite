@@ -1,169 +1,151 @@
 import { Handle, Position, NodeProps } from 'reactflow'
-import { Trash2, Check, Plus, Loader2, Zap, AlertTriangle, Minus, RotateCw } from 'lucide-react'
+import { Trash2, Check, Plus, Loader2, Zap, AlertTriangle, Minus, RotateCw, GripVertical } from 'lucide-react'
 import type { StepData } from '@/lib/workflows/graph'
 import BlockIcon from './block-icon'
 
 export type WorkflowNodeData = StepData
-
 export const CARD_W = 264
 
-// Solid, app-style fill derived from the category colour
 export function bubbleFill(accent: string) {
-  return `linear-gradient(150deg, color-mix(in srgb, ${accent} 72%, white) 0%, ${accent} 48%, color-mix(in srgb, ${accent} 62%, black) 100%)`
+  return `color-mix(in srgb, ${accent} 16%, var(--ws-surface-181a1f))`
 }
 
-// Zapier-style step card: app icon, "N. Kind", name, short description
+// Keep the canvas useful at a glance without opening every inspector.
+function configPreview(data: StepData): { label: string; value: string } {
+  const c = data.config
+  const value = (key: string, fallback: string) => typeof c[key] === 'string' && c[key] ? String(c[key]) : fallback
+  switch (data.blockType) {
+    case 'action.http_request': {
+      const url = value('url', '')
+      let endpoint = 'Set request URL'
+      if (url && url !== 'https://') {
+        try { const parsed = new URL(url); endpoint = parsed.host + parsed.pathname }
+        catch { endpoint = url.split('?')[0] }
+      }
+      return { label: value('method', 'POST'), value: endpoint }
+    }
+    case 'trigger.file_upload':
+      return { label: 'FILES', value: Array.isArray(c.accept) && c.accept.length ? c.accept.map(String).join(' · ').toUpperCase() : 'Choose accepted files' }
+    case 'trigger.manual': return { label: 'START', value: 'Run manually' }
+    case 'trigger.webhook': return { label: 'EVENT', value: 'Incoming webhook' }
+    case 'trigger.schedule': return { label: 'CRON', value: value('cron', 'Set a schedule') }
+    case 'action.send_email': return { label: 'TO', value: value('to', 'Add a recipient') }
+    case 'output.display': return { label: value('format', 'text').toUpperCase(), value: value('label', 'Workflow result') }
+    case 'output.export_pdf': return { label: 'PDF', value: value('filename', 'report') }
+    case 'ai.prompt': return { label: 'PROMPT', value: value('instructions', data.visual?.hint || 'Add instructions') }
+    case 'logic.condition': return { label: 'IF', value: value('operator', 'is not empty').replace(/_/g, ' ') }
+    case 'data.store_read':
+    case 'data.store_write': return { label: 'TABLE', value: value('table', 'Choose a table') }
+    default: return { label: 'STEP', value: data.visual?.hint || 'Configure this step' }
+  }
+}
+
+const BLOCK_ACCENTS: Record<string, string> = {
+  'action.http_request': '#7eb6f6',
+  'trigger.file_upload': '#a99af4',
+  'action.send_email': '#e5b579',
+  'output.display': '#79c9b0',
+  'output.export_pdf': '#ee9b9b',
+}
+
 export default function WorkflowNode({ id, data, selected }: NodeProps<StepData>) {
-  const visual = data.visual ?? { icon: 'cog', accent: '#6b7280', category: 'Step', hint: '', isTrigger: false, isCondition: false, available: true, unavailableReason: null }
+  const visual = data.visual ?? { icon: 'cog', accent: '#9ca3af', category: 'Step', hint: '', isTrigger: false, isCondition: false, available: true, unavailableReason: null }
   const status = data.status || 'idle'
   const issues = data.issues ?? []
-
-  const handleRemove = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    if (data.onRemove) data.onRemove()
-    else window.dispatchEvent(new CustomEvent('workflow-node-remove', { detail: { id } }))
-  }
-
+  const accent = BLOCK_ACCENTS[data.blockType] ?? visual.accent
+  const preview = configPreview(data)
   const isRunning = status === 'running'
   const isDone = status === 'succeeded'
   const isError = status === 'failed'
   const isOff = status === 'skipped' || status === 'cancelled'
-
+  const needsAttention = issues.length > 0 || !visual.available
+  const statusText = isRunning ? (data.statusNote?.startsWith('Retrying') ? 'Retrying' : 'Running')
+    : isDone ? 'Completed' : isError ? 'Failed' : isOff ? (status === 'cancelled' ? 'Cancelled' : 'Skipped')
+      : status === 'pending' ? 'Pending' : needsAttention ? 'Needs setup' : 'Not run yet'
+  const statusDetail = data.statusNote || issues[0] || (!visual.available ? visual.unavailableReason : '') || statusText
   const handleStyle: React.CSSProperties = {
-    width: 8,
-    height: 8,
-    background: '#0a0a0b',
-    border: '1.5px solid rgba(255,255,255,0.4)',
-    borderRadius: '50%',
+    width: 9, height: 9, background: 'var(--ws-surface-181a1f)', border: '2px solid #636975', borderRadius: 3,
   }
 
-  const subtitle = isRunning
-    ? data.statusNote || 'Running…'
-    : (isError || isOff) && data.statusNote
-      ? data.statusNote
-      : issues.length
-        ? issues[0]
-        : !visual.available
-          ? visual.unavailableReason || 'Not available'
-          : visual.hint
-
   return (
-    <div className="group relative" style={{ width: CARD_W, opacity: isOff ? 0.55 : 1 }}>
+    <div className="group relative" style={{ width: CARD_W, opacity: isOff ? 0.6 : 1 }}>
       <div
-        className="relative flex items-center gap-3 overflow-hidden rounded-2xl border bg-[#141518] p-3 pr-10 transition-all duration-200"
+        className="relative overflow-hidden rounded-xl border border-[var(--ws-line)]/20 bg-[var(--ws-surface-181a1f)] transition-[border-color,box-shadow] duration-200 group-hover:border-[var(--ws-line)]/25"
         style={{
-          borderColor: selected ? '#ff7a17' : isRunning ? `${visual.accent}aa` : isDone ? 'rgba(52,211,153,0.45)' : isError || issues.length ? 'rgba(248,113,113,0.5)' : 'rgba(255,255,255,0.09)',
-          borderStyle: isOff ? 'dashed' : 'solid',
-          boxShadow: selected
-            ? '0 0 0 3px rgba(255,122,23,0.18), 0 16px 40px -18px rgba(0,0,0,0.9)'
-            : isRunning
-              ? `0 0 0 3px ${visual.accent}22, 0 16px 40px -18px rgba(0,0,0,0.9)`
-              : '0 16px 40px -18px rgba(0,0,0,0.9)',
+          borderColor: selected ? accent : isError || needsAttention ? '#a65e55' : isRunning ? accent : isDone ? '#427563' : undefined,
+          boxShadow: selected ? `0 0 0 3px color-mix(in srgb, ${accent} 14%, transparent), 0 8px 24px #0005` : '0 3px 8px #0003, 0 1px 2px #0004',
         }}
       >
-        {isRunning && <span className="lab-beam pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/[0.05] to-transparent" />}
-
-        {/* App icon */}
-        <span
-          className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white [&>svg]:h-5 [&>svg]:w-5 [&>svg]:stroke-[2]"
-          style={{ background: bubbleFill(visual.accent), boxShadow: `inset 0 1px 0 rgba(255,255,255,0.35), 0 6px 16px -6px ${visual.accent}99` }}
-        >
-          <BlockIcon name={visual.icon} />
-          {visual.isTrigger && (
-            <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-[#141518] bg-[#111113]">
-              <Zap className="h-2 w-2 fill-[#ffc285] text-[#ffc285]" />
-            </span>
-          )}
-        </span>
-
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[11px] font-medium text-gray-500">
-            {typeof data.step === 'number' && <span className="text-gray-400">{data.step}. </span>}
-            {visual.category}
-          </p>
-          <p className="truncate text-[14px] leading-tight tracking-tight text-white">{data.name || 'Untitled step'}</p>
-          <p className={`truncate text-[11.5px] ${issues.length && !isRunning ? 'text-red-300/80' : isError ? 'text-red-300/80' : 'text-gray-500'}`} title={subtitle}>
-            {subtitle}
-          </p>
+        <div className="flex h-[52px] items-center gap-2.5 px-3">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border [&>svg]:h-4 [&>svg]:w-4" style={{ background: bubbleFill(accent), color: accent, borderColor: `color-mix(in srgb, ${accent} 22%, transparent)` }}>
+            <BlockIcon name={visual.icon} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="mb-0.5 flex items-center gap-1 text-[9px] font-medium uppercase tracking-[0.1em] text-gray-400">
+              {visual.isTrigger && <Zap className="h-2.5 w-2.5" style={{ color: accent }} />}
+              {visual.category}<span className="text-gray-600">/</span><span className="tabular-nums">{String(data.step ?? 1).padStart(2, '0')}</span>
+            </p>
+            <p className="truncate text-[13px] font-medium leading-tight text-[var(--ws-ink)]" title={data.name}>{data.name || 'Untitled step'}</p>
+          </div>
+          <GripVertical className="h-3.5 w-3.5 shrink-0 text-gray-600 opacity-0 transition-opacity group-hover:opacity-100" />
         </div>
 
-        {/* Status / delete */}
-        <div className="absolute right-3 top-1/2 -translate-y-1/2">
-          {isRunning && (data.statusNote?.startsWith('Retrying') ? <RotateCw className="h-4 w-4 animate-spin text-amber-300" /> : <Loader2 className="h-4 w-4 animate-spin text-[#ffc285]" />)}
-          {isDone && (
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-400 text-black group-hover:hidden">
-              <Check className="h-3 w-3 stroke-[3]" />
-            </span>
-          )}
-          {isError && <span className="flex h-5 w-5 items-center justify-center rounded-full bg-red-400 text-[11px] font-bold text-black group-hover:hidden">!</span>}
-          {isOff && <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/10 text-gray-400 group-hover:hidden"><Minus className="h-3 w-3" /></span>}
-          {!isRunning && !isDone && !isError && !isOff && issues.length > 0 && (
-            <AlertTriangle className="h-4 w-4 text-red-300 group-hover:hidden" aria-label={`${issues.length} problem(s)`} />
-          )}
-          {!isRunning && (
-            <button
-              type="button"
-              onClick={handleRemove}
-              className="nodrag hidden h-6 w-6 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-red-500/15 hover:text-red-300 group-hover:flex"
-              title="Delete this step"
-              aria-label="Remove node"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          )}
+        <div className="mx-3 mb-2 flex h-6 min-w-0 items-center gap-2 rounded-md border border-[var(--ws-line)]/[0.04] bg-[var(--ws-surface-101216)] px-2">
+          <span className="shrink-0 font-mono text-[9px] font-medium tracking-wide" style={{ color: accent }}>{preview.label}</span>
+          <span className="h-2.5 w-px shrink-0 bg-[var(--ws-overlay)]/10" />
+          <span className="truncate font-mono text-[10px] text-gray-300" title={preview.value}>{preview.value}</span>
         </div>
 
-        {/* Handles: top in, bottom out */}
-        {!visual.isTrigger && <Handle type="target" position={Position.Top} style={{ ...handleStyle, top: -4 }} />}
-        {visual.isCondition ? (
-          <>
-            <Handle id="true" type="source" position={Position.Bottom} style={{ ...handleStyle, bottom: -4, left: '30%', borderColor: 'rgba(52,211,153,0.8)' }} />
-            <Handle id="false" type="source" position={Position.Bottom} style={{ ...handleStyle, bottom: -4, left: '70%', borderColor: 'rgba(248,113,113,0.8)' }} />
-          </>
-        ) : (
-          <Handle type="source" position={Position.Bottom} style={{ ...handleStyle, bottom: -4 }} />
-        )}
+        <div className="flex h-[26px] items-center justify-between border-t border-[var(--ws-line)]/[0.06] bg-[var(--ws-overlay)]/[0.015] px-3">
+          <span title={statusDetail} role="status" className={`flex min-w-0 items-center gap-1.5 text-[9px] ${isError || needsAttention ? 'text-red-300' : isDone ? 'text-emerald-300' : isRunning ? 'text-amber-300' : 'text-gray-400'}`}>
+            {isRunning ? (data.statusNote?.startsWith('Retrying') ? <RotateCw className="h-2.5 w-2.5 animate-spin" /> : <Loader2 className="h-2.5 w-2.5 animate-spin" />)
+              : isDone ? <Check className="h-2.5 w-2.5" /> : isError || needsAttention ? <AlertTriangle className="h-2.5 w-2.5" />
+                : isOff ? <Minus className="h-2.5 w-2.5" /> : <span className="h-1 w-1 rounded-full bg-current opacity-60" />}
+            <span className="truncate">{statusText}</span>
+            {data.durationMs != null && <span className="ml-1 font-mono text-gray-400">{data.durationMs < 1000 ? `${Math.round(data.durationMs)}ms` : `${(data.durationMs / 1000).toFixed(1)}s`}</span>}
+          </span>
+          {visual.isCondition ? <span className="flex gap-2 text-[8px]"><span className="text-emerald-300/70">Yes</span><span className="text-red-300/70">No</span></span> : <span className="text-[9px] text-gray-500">{visual.isTrigger ? 'Trigger' : 'Step'}</span>}
+        </div>
       </div>
 
-      {/* A condition: one "+" per free exit */}
+      {!isRunning && data.editable !== false && (
+        <button type="button" onClick={e => {
+          e.stopPropagation()
+          if (data.onRemove) data.onRemove()
+          else window.dispatchEvent(new CustomEvent('workflow-node-remove', { detail: { id } }))
+        }} className="nodrag nopan absolute -right-8 top-3 flex h-6 w-6 items-center justify-center rounded-md border border-[var(--ws-line)]/10 bg-[var(--ws-surface-181a1f)] text-gray-400 opacity-0 transition-opacity hover:text-red-300 focus-visible:opacity-100 group-hover:opacity-100" title="Delete this step" aria-label="Remove node">
+          <Trash2 className="h-3 w-3" />
+        </button>
+      )}
+
+      {!visual.isTrigger && <Handle type="target" position={Position.Top} style={{ ...handleStyle, top: -4 }} />}
+      {visual.isCondition ? (['true', 'false'] as const).map(h => (
+        <Handle key={h} id={h} type="source" position={Position.Bottom} style={{ ...handleStyle, bottom: -4, left: h === 'true' ? '30%' : '70%', borderColor: h === 'true' ? '#79c9b0' : '#d68b8b' }} />
+      )) : <Handle type="source" position={Position.Bottom} style={{ ...handleStyle, bottom: -4 }} />}
+
       {visual.isCondition && (data.freeHandles?.length ?? 0) > 0 && (
-        <div className="absolute left-0 right-0 top-full flex">
+        <div className="absolute left-0 right-0 top-full flex justify-between px-[calc(30%-12px)]">
           {(['true', 'false'] as const).map(h => (
-            <div key={h} className="flex flex-1 flex-col items-center" style={{ visibility: data.freeHandles!.includes(h) ? 'visible' : 'hidden' }}>
-              <span className="h-5 w-px bg-white/20" />
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  window.dispatchEvent(new CustomEvent('workflow-node-add-next', { detail: { id, handle: h } }))
-                }}
-                className={`nodrag nopan flex h-7 items-center gap-1 rounded-full border bg-[#151619] px-2 text-[11px] shadow-lg transition-all hover:scale-105 ${h === 'true' ? 'border-emerald-400/40 text-emerald-300 hover:border-emerald-300' : 'border-red-400/40 text-red-300 hover:border-red-300'}`}
-                title={h === 'true' ? 'Add a step for Yes' : 'Add a step for No'}
-                aria-label={h === 'true' ? 'Add a step for Yes' : 'Add a step for No'}
-              >
-                <Plus className="h-3 w-3" strokeWidth={2.5} />
-                {h === 'true' ? 'Yes' : 'No'}
+            <div key={h} className="flex flex-col items-center" style={{ visibility: data.freeHandles!.includes(h) ? 'visible' : 'hidden' }}>
+              <span className="h-5 w-px bg-[var(--ws-overlay)]/20" />
+              <button type="button" onClick={e => {
+                e.stopPropagation()
+                window.dispatchEvent(new CustomEvent('workflow-node-add-next', { detail: { id, handle: h } }))
+              }} className={`nodrag nopan flex h-6 items-center gap-1 rounded-md border border-[var(--ws-line)]/15 bg-[var(--ws-surface-181a1f)] px-1.5 text-[10px] hover:border-[var(--ws-line)]/40 ${h === 'true' ? 'text-emerald-300' : 'text-red-300'}`} aria-label={h === 'true' ? 'Add a step for Yes' : 'Add a step for No'}>
+                <Plus className="h-3 w-3" />{h === 'true' ? 'Yes' : 'No'}
               </button>
             </div>
           ))}
         </div>
       )}
-
-      {/* "+" below the last step of a branch */}
       {data.isLeaf && !visual.isCondition && (
         <div className="absolute left-1/2 top-full flex -translate-x-1/2 flex-col items-center">
-          <span className="h-5 w-px bg-white/20" />
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              window.dispatchEvent(new CustomEvent('workflow-node-add-next', { detail: { id } }))
-            }}
-            className="nodrag nopan flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-[#151619] text-gray-300 shadow-lg transition-all hover:scale-110 hover:border-[#ff7a17] hover:text-[#ffc285]"
-            title="Add a step"
-            aria-label="Add next step"
-          >
-            <Plus className="h-3.5 w-3.5" strokeWidth={2.5} />
+          <span className="h-5 w-px bg-[var(--ws-overlay)]/20" />
+          <button type="button" onClick={e => {
+            e.stopPropagation()
+            window.dispatchEvent(new CustomEvent('workflow-node-add-next', { detail: { id } }))
+          }} className="nodrag nopan flex h-6 w-6 items-center justify-center rounded-md border border-[var(--ws-line)]/25 bg-[var(--ws-surface-181a1f)] text-gray-400 transition-colors hover:border-[#a99af4] hover:text-[var(--ws-ink)]" title="Add a step" aria-label="Add next step">
+            <Plus className="h-3 w-3" />
           </button>
         </div>
       )}

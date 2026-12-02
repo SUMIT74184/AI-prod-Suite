@@ -7,7 +7,8 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import {
   Loader2, Copy, ShieldAlert, BookOpen, GitBranch, Upload, Eraser, FileCode2, Code2,
   Wrench, TestTube, Terminal, Bug, CheckCircle2, Check, ChevronRight, Play, Sparkles,
-  Gauge, Boxes, CornerDownRight, PenTool, type LucideIcon, GitPullRequest } from 'lucide-react'
+  Gauge, Boxes, CornerDownRight, PenTool, type LucideIcon } from 'lucide-react'
+import { BrandIcon } from '@/components/brand-icons'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { ModuleHeader, MonoLabel, StatusDot, Kbd, severityTone, ui } from '@/components/workspace/kit'
@@ -330,7 +331,7 @@ function CodeReviewerContent() {
   };
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#0a0a0a]">
+    <div className="flex h-full flex-col overflow-hidden bg-[var(--ws-surface-0a0a0a)]">
       <ModuleHeader
         index="M.02"
         section="Engineering"
@@ -341,7 +342,7 @@ function CodeReviewerContent() {
           <>
             <span className={cn(ui.chip, 'hidden lg:inline-flex')}>v4.0</span>
             <Link href="/modules/code-reviewer/github" className={ui.btnPrimary}>
-              <GitPullRequest className="h-3.5 w-3.5" />
+              <BrandIcon brand="github" mono className="h-3.5 w-3.5" />
               Connect GitHub
             </Link>
             <Link href="/modules/code-reviewer/integrations" className={ui.btnOutline}>
@@ -358,15 +359,15 @@ function CodeReviewerContent() {
 
       <div className="flex min-h-0 flex-1 gap-3 p-3">
         {/* ─── LEFT: editor ─── */}
-        <section className="flex min-w-0 flex-[1.15] flex-col overflow-hidden rounded-2xl border border-white/[0.07] bg-[#0c0d0f]">
+        <section className="flex min-w-0 flex-[1.15] flex-col overflow-hidden rounded-2xl border border-[var(--ws-line)]/[0.07] bg-[var(--ws-surface-0c0d0f)]">
           {/* Tab bar */}
-          <div className="flex h-11 shrink-0 items-center justify-between border-b border-white/[0.06] bg-[#09090a] pr-2">
+          <div className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--ws-line)]/[0.06] bg-[var(--ws-surface-09090a)] pr-2">
             <div className="flex h-full items-center">
-              <div className="relative flex h-full items-center gap-2 border-r border-white/[0.06] bg-[#0c0d0f] px-4">
-                <span className="absolute inset-x-0 top-0 h-px bg-[#ff7a17]" />
-                <FileCode2 className="h-3.5 w-3.5 text-[#ffc285]" />
+              <div className="relative flex h-full items-center gap-2 border-r border-[var(--ws-line)]/[0.06] bg-[var(--ws-surface-0c0d0f)] px-4">
+                <span className="absolute inset-x-0 top-0 h-px bg-[var(--ws-accent)]" />
+                <FileCode2 className="h-3.5 w-3.5 text-[var(--ws-accent-soft)]" />
                 <span className="font-mono text-[12px] text-gray-200">{fileName}</span>
-                {code && <span className="h-1.5 w-1.5 rounded-full bg-white/40" title="Unsaved buffer" />}
+                {code && <span className="h-1.5 w-1.5 rounded-full bg-[var(--ws-overlay)]/40" title="Unsaved buffer" />}
               </div>
               <span className="px-3 font-mono text-[10.5px] uppercase tracking-[0.14em] text-gray-600">{language}</span>
             </div>
@@ -395,12 +396,12 @@ function CodeReviewerContent() {
               {/* Selected-finding line band */}
               {highlightLine && (
                 <div
-                  className="pointer-events-none absolute inset-x-0 z-0 border-y border-[#ff7a17]/25 bg-[#ff7a17]/[0.07] transition-all duration-300"
+                  className="pointer-events-none absolute inset-x-0 z-0 border-y border-[var(--ws-accent)]/25 bg-[var(--ws-accent)]/[0.07] transition-all duration-300"
                   style={{ top: (highlightLine - 1) * LINE_H + PAD_Y, height: LINE_H }}
                 />
               )}
               {/* Gutter */}
-              <div className="sticky left-0 z-10 select-none border-r border-white/[0.05] bg-[#0c0d0f] py-3 font-mono text-[11.5px]" style={{ lineHeight: `${LINE_H}px` }}>
+              <div className="sticky left-0 z-10 select-none border-r border-[var(--ws-line)]/[0.05] bg-[var(--ws-surface-0c0d0f)] py-3 font-mono text-[11.5px]" style={{ lineHeight: `${LINE_H}px` }}>
                 {Array.from({ length: lineCount }).map((_, i) => {
                   const sev = markers.get(i + 1)
                   return (
@@ -409,7 +410,7 @@ function CodeReviewerContent() {
                       type="button"
                       tabIndex={-1}
                       onClick={() => sev && setHighlightLine(i + 1)}
-                      className={cn('flex w-14 items-center justify-end gap-2 pr-3 text-right', sev ? 'cursor-pointer text-gray-300' : 'cursor-default text-gray-700', highlightLine === i + 1 && 'text-[#ffc285]')}
+                      className={cn('flex w-14 items-center justify-end gap-2 pr-3 text-right', sev ? 'cursor-pointer text-gray-300' : 'cursor-default text-gray-700', highlightLine === i + 1 && 'text-[var(--ws-accent-soft)]')}
                       style={{ height: LINE_H }}
                     >
                       {sev && <span className={cn('h-1.5 w-1.5 rounded-full', severityTone(sev).bar)} />}
@@ -425,26 +426,26 @@ function CodeReviewerContent() {
                 wrap="off"
                 spellCheck={false}
                 style={{ height: lineCount * LINE_H + PAD_Y * 2, lineHeight: `${LINE_H}px`, paddingTop: PAD_Y, paddingBottom: PAD_Y }}
-                className="relative z-[1] flex-1 resize-none overflow-y-hidden bg-transparent px-4 font-mono text-[13px] text-gray-200 caret-[#ff7a17] outline-none selection:bg-[#ff7a17]/25"
+                className="relative z-[1] flex-1 resize-none overflow-y-hidden bg-transparent px-4 font-mono text-[13px] text-gray-200 caret-[var(--ws-accent)] outline-none selection:bg-[var(--ws-accent)]/25"
               />
             </div>
 
             {/* Empty editor overlay */}
             {!code && !isDragging && (
               <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-6">
-                <div className="pointer-events-auto w-full max-w-sm rounded-2xl border border-white/[0.08] bg-[#0a0a0b]/90 p-6 text-center shadow-[0_30px_80px_-30px_rgba(0,0,0,0.9)] backdrop-blur">
-                  <span className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-black shadow-[0_0_30px_-6px_rgba(255,122,23,0.5)]">
-                    <Code2 className="h-5 w-5 text-[#ffc285]" strokeWidth={1.5} />
+                <div className="pointer-events-auto w-full max-w-sm rounded-2xl border border-[var(--ws-line)]/[0.08] bg-[var(--ws-surface-0a0a0b)]/90 p-6 text-center shadow-[0_30px_80px_-30px_rgba(0,0,0,0.9)] backdrop-blur">
+                  <span className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--ws-line)]/10 bg-[var(--ws-surface-070708)] shadow-[0_0_30px_-6px_rgba(var(--ws-accent-rgb),0.5)]">
+                    <Code2 className="h-5 w-5 text-[var(--ws-accent-soft)]" strokeWidth={1.5} />
                   </span>
-                  <p className="text-[16px] tracking-tight text-white">
+                  <p className="text-[16px] tracking-tight text-[var(--ws-ink)]">
                     Paste a diff, <span className="text-gray-400">or drop a file.</span>
                   </p>
                   <p className="mt-1.5 text-[12.5px] text-gray-500">Click anywhere in the editor to start typing.</p>
                   <div className="mt-5 grid grid-cols-3 gap-2">
                     <EntryButton icon={Upload} label="Upload" onClick={() => fileInputRef.current?.click()} />
                     <EntryButton icon={Sparkles} label="Sample" onClick={() => setCode(SAMPLE_CODE)} />
-                    <Link href="/modules/code-reviewer/integrations" className="flex flex-col items-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.02] px-2 py-3 text-[12px] text-gray-300 transition-colors hover:border-[#ff7a17]/35 hover:text-white">
-                      <GitBranch className="h-4 w-4 text-[#ffc285]" />
+                    <Link href="/modules/code-reviewer/integrations" className="flex flex-col items-center gap-1.5 rounded-xl border border-[var(--ws-line)]/[0.07] bg-[var(--ws-overlay)]/[0.02] px-2 py-3 text-[12px] text-gray-300 transition-colors hover:border-[var(--ws-accent)]/35 hover:text-[var(--ws-ink)]">
+                      <GitBranch className="h-4 w-4 text-[var(--ws-accent-soft)]" />
                       Repo
                     </Link>
                   </div>
@@ -454,8 +455,8 @@ function CodeReviewerContent() {
 
             {/* Drag overlay */}
             {isDragging && (
-              <div className="pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-xl border border-dashed border-[#ff7a17]/60 bg-[#ff7a17]/[0.06] backdrop-blur-[2px]">
-                <p className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-[#ffc285]">
+              <div className="pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-xl border border-dashed border-[var(--ws-accent)]/60 bg-[var(--ws-accent)]/[0.06] backdrop-blur-[2px]">
+                <p className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--ws-accent-soft)]">
                   <Upload className="h-4 w-4" /> Drop to load file
                 </p>
               </div>
@@ -463,7 +464,7 @@ function CodeReviewerContent() {
           </div>
 
           {/* Run bar */}
-          <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-t border-white/[0.06] bg-[#09090a] px-4">
+          <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-t border-[var(--ws-line)]/[0.06] bg-[var(--ws-surface-09090a)] px-4">
             <div className="flex min-w-0 items-center gap-2.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-gray-500">
               <StatusDot tone={isStreaming ? 'live' : isComplete ? 'done' : 'idle'} />
               <span className="truncate">
@@ -477,7 +478,7 @@ function CodeReviewerContent() {
                 disabled={isStreaming || !code.trim()}
                 className={cn(ui.btnPrimary, 'relative h-9 overflow-hidden px-5')}
               >
-                {isStreaming && <span className="lab-beam pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-[#ff7a17]/30 to-transparent" />}
+                {isStreaming && <span className="lab-beam pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-[var(--ws-accent)]/30 to-transparent" />}
                 {isStreaming ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5 fill-current" />}
                 {isStreaming ? 'Reviewing…' : 'Run review'}
               </button>
@@ -486,12 +487,12 @@ function CodeReviewerContent() {
         </section>
 
         {/* ─── RIGHT: review ─── */}
-        <section className="flex min-w-[400px] flex-1 flex-col overflow-hidden rounded-2xl border border-white/[0.07] bg-[#070708]">
+        <section className="flex min-w-[400px] flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--ws-line)]/[0.07] bg-[var(--ws-surface-070708)]">
           {/* Agent roster */}
           {!isComplete ? (
             <div className="flex-1 overflow-y-auto p-5">
               <MonoLabel index="◆">{isStreaming ? 'Review in progress' : 'Review graph'}</MonoLabel>
-              <h2 className="mb-1 mt-2 text-[20px] tracking-[-0.02em] text-white">
+              <h2 className="mb-1 mt-2 text-[20px] tracking-[-0.02em] text-[var(--ws-ink)]">
                 Five specialists. <span className="text-gray-400">One verdict.</span>
               </h2>
               <p className="mb-5 text-[13px] text-gray-500">
@@ -509,7 +510,7 @@ function CodeReviewerContent() {
                 ))}
               </div>
 
-              <div className="mt-5 rounded-xl border border-white/[0.06] p-3">
+              <div className="mt-5 rounded-xl border border-[var(--ws-line)]/[0.06] p-3">
                 <p className="mb-2.5 font-mono text-[10px] uppercase tracking-[0.16em] text-gray-600">Verification &amp; synthesis</p>
                 <div className="flex flex-wrap items-center gap-1">
                   {POST_STAGES.map((s, i) => {
@@ -518,9 +519,9 @@ function CodeReviewerContent() {
                       <span key={s.id} className="flex items-center gap-1">
                         <span className={cn(
                           'inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[10.5px] transition-colors',
-                          st === 'running' ? 'bg-[#ff7a17]/10 text-[#ffc285]' : st === 'done' ? 'text-gray-300' : 'text-gray-600'
+                          st === 'running' ? 'bg-[var(--ws-accent)]/10 text-[var(--ws-accent-soft)]' : st === 'done' ? 'text-gray-300' : 'text-gray-600'
                         )}>
-                          {st === 'running' ? <Loader2 className="h-3 w-3 animate-spin" /> : st === 'done' ? <Check className="h-3 w-3 text-emerald-400" /> : <span className="h-1 w-1 rounded-full bg-white/20" />}
+                          {st === 'running' ? <Loader2 className="h-3 w-3 animate-spin" /> : st === 'done' ? <Check className="h-3 w-3 text-emerald-400" /> : <span className="h-1 w-1 rounded-full bg-[var(--ws-overlay)]/20" />}
                           {s.label}
                         </span>
                         {i < POST_STAGES.length - 1 && <ChevronRight className="h-3 w-3 text-gray-700" />}
@@ -543,12 +544,12 @@ function CodeReviewerContent() {
           ) : reviewResult && (
             <div className="flex min-h-0 flex-1 flex-col animate-in fade-in duration-500">
               {/* Verdict */}
-              <div className="border-b border-white/[0.06] p-5">
+              <div className="border-b border-[var(--ws-line)]/[0.06] p-5">
                 <div className="flex items-center gap-4">
                   <HealthGauge score={healthScore} />
                   <div className="min-w-0 flex-1">
                     <div className="mb-2 flex items-baseline justify-between">
-                      <p className="text-[15px] tracking-tight text-white">
+                      <p className="text-[15px] tracking-tight text-[var(--ws-ink)]">
                         {findings.length} finding{findings.length !== 1 ? 's' : ''} <span className="text-gray-400">verified</span>
                       </p>
                       <span className="font-mono text-[10px] uppercase tracking-wider text-gray-600">{stepMessage}</span>
@@ -568,10 +569,10 @@ function CodeReviewerContent() {
                         onClick={() => { setAgentFilter(on ? null : a.id); setActiveView('findings') }}
                         className={cn(
                           'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] transition-colors',
-                          on ? 'border-[#ff7a17]/50 bg-[#ff7a17]/10 text-white' : 'border-white/[0.07] text-gray-400 hover:border-white/20 hover:text-white'
+                          on ? 'border-[var(--ws-accent)]/50 bg-[var(--ws-accent)]/10 text-[var(--ws-ink)]' : 'border-[var(--ws-line)]/[0.07] text-gray-400 hover:border-[var(--ws-line)]/20 hover:text-[var(--ws-ink)]'
                         )}
                       >
-                        <a.icon className={cn('h-3 w-3', on ? 'text-[#ffc285]' : 'text-gray-500')} />
+                        <a.icon className={cn('h-3 w-3', on ? 'text-[var(--ws-accent-soft)]' : 'text-gray-500')} />
                         {a.short}
                         <span className={cn('font-mono text-[10px]', n ? 'text-gray-300' : 'text-gray-600')}>{n}</span>
                       </button>
@@ -581,7 +582,7 @@ function CodeReviewerContent() {
               </div>
 
               {/* Tabs */}
-              <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-2.5">
+              <div className="flex items-center justify-between border-b border-[var(--ws-line)]/[0.06] px-5 py-2.5">
                 <SegmentTabs
                   value={activeView}
                   onChange={setActiveView}
@@ -606,7 +607,7 @@ function CodeReviewerContent() {
                             onClick={() => setSeverityFilter(s)}
                             className={cn(
                               'inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[10.5px] uppercase tracking-wider transition-colors',
-                              severityFilter === s ? 'bg-white/[0.08] text-white' : 'text-gray-500 hover:text-gray-200'
+                              severityFilter === s ? 'bg-[var(--ws-overlay)]/[0.08] text-[var(--ws-ink)]' : 'text-gray-500 hover:text-gray-200'
                             )}
                           >
                             {s !== 'all' && <span className={cn('h-1.5 w-1.5 rounded-full', severityTone(s).bar)} />}
@@ -651,7 +652,7 @@ function CodeReviewerContent() {
                 {activeView === 'summary' && (
                   <div className="space-y-5">
                     {reviewResult.explanation ? (
-                      <div className="rounded-2xl border border-[#ff7a17]/20 bg-gradient-to-br from-[#ff7a17]/[0.07] via-transparent to-transparent p-5">
+                      <div className="rounded-2xl border border-[var(--ws-accent)]/20 bg-gradient-to-br from-[var(--ws-accent)]/[0.07] via-transparent to-transparent p-5">
                         <MonoLabel index="◆" className="mb-3">Final synthesis</MonoLabel>
                         <p className="text-[14px] leading-relaxed text-gray-200">{reviewResult.explanation}</p>
                       </div>
@@ -660,11 +661,11 @@ function CodeReviewerContent() {
                     )}
                     {reviewResult.refactoring?.length > 0 && (
                       <div>
-                        <MonoLabel className="mb-3"><Wrench className="h-3 w-3 text-[#ffc285]" /> Refactoring suggestions</MonoLabel>
+                        <MonoLabel className="mb-3"><Wrench className="h-3 w-3 text-[var(--ws-accent-soft)]" /> Refactoring suggestions</MonoLabel>
                         <ol className="space-y-2">
                           {reviewResult.refactoring.map((imp, idx) => (
-                            <li key={idx} className="flex gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5">
-                              <span className="font-mono text-[11px] text-[#ff7a17]">{String(idx + 1).padStart(2, '0')}</span>
+                            <li key={idx} className="flex gap-3 rounded-xl border border-[var(--ws-line)]/[0.07] bg-[var(--ws-overlay)]/[0.02] p-3.5">
+                              <span className="font-mono text-[11px] text-[var(--ws-accent-soft)]">{String(idx + 1).padStart(2, '0')}</span>
                               <p className="text-[13.5px] leading-relaxed text-gray-300">{imp}</p>
                             </li>
                           ))}
@@ -752,7 +753,7 @@ function ToolbarButton({ icon: Icon, label, onClick, disabled }: { icon: LucideI
     <button
       onClick={onClick}
       disabled={disabled}
-      className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[10.5px] uppercase tracking-wider text-gray-500 transition-colors hover:bg-white/[0.06] hover:text-white disabled:pointer-events-none disabled:opacity-30"
+      className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[10.5px] uppercase tracking-wider text-gray-500 transition-colors hover:bg-[var(--ws-overlay)]/[0.06] hover:text-[var(--ws-ink)] disabled:pointer-events-none disabled:opacity-30"
     >
       <Icon className="h-3 w-3" />
       {label}
@@ -764,9 +765,9 @@ function EntryButton({ icon: Icon, label, onClick }: { icon: LucideIcon; label: 
   return (
     <button
       onClick={onClick}
-      className="flex flex-col items-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.02] px-2 py-3 text-[12px] text-gray-300 transition-colors hover:border-[#ff7a17]/35 hover:text-white"
+      className="flex flex-col items-center gap-1.5 rounded-xl border border-[var(--ws-line)]/[0.07] bg-[var(--ws-overlay)]/[0.02] px-2 py-3 text-[12px] text-gray-300 transition-colors hover:border-[var(--ws-accent)]/35 hover:text-[var(--ws-ink)]"
     >
-      <Icon className="h-4 w-4 text-[#ffc285]" />
+      <Icon className="h-4 w-4 text-[var(--ws-accent-soft)]" />
       {label}
     </button>
   )
@@ -776,12 +777,12 @@ function AgentRow({ agent, state, count }: { agent: typeof AGENTS[number]; state
   return (
     <div className={cn(
       'relative flex items-center gap-3 overflow-hidden rounded-xl border px-3 py-2.5 transition-all duration-500',
-      state === 'running' ? 'border-[#ff7a17]/40 bg-[#ff7a17]/[0.06]' : state === 'done' ? 'border-white/[0.08] bg-white/[0.025]' : 'border-white/[0.05]'
+      state === 'running' ? 'border-[var(--ws-accent)]/40 bg-[var(--ws-accent)]/[0.06]' : state === 'done' ? 'border-[var(--ws-line)]/[0.08] bg-[var(--ws-overlay)]/[0.025]' : 'border-[var(--ws-line)]/[0.05]'
     )}>
-      {state === 'running' && <span className="lab-beam pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-[#ff7a17]/10 to-transparent" />}
+      {state === 'running' && <span className="lab-beam pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-[var(--ws-accent)]/10 to-transparent" />}
       <span className={cn(
         'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border',
-        state === 'running' ? 'border-[#ff7a17]/40 bg-black text-[#ffc285]' : state === 'done' ? 'border-white/10 bg-white/[0.04] text-gray-200' : 'border-white/[0.06] text-gray-500'
+        state === 'running' ? 'border-[var(--ws-accent)]/40 bg-[var(--ws-surface-070708)] text-[var(--ws-accent-soft)]' : state === 'done' ? 'border-[var(--ws-line)]/10 bg-[var(--ws-overlay)]/[0.04] text-gray-200' : 'border-[var(--ws-line)]/[0.06] text-gray-500'
       )}>
         <agent.icon className="h-4 w-4" strokeWidth={1.75} />
       </span>
@@ -790,11 +791,11 @@ function AgentRow({ agent, state, count }: { agent: typeof AGENTS[number]; state
         <p className="truncate text-[12px] text-gray-500">{agent.lens}</p>
       </div>
       <span className="shrink-0">
-        {state === 'running' && <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[#ffc285]"><Loader2 className="h-3 w-3 animate-spin" /> scanning</span>}
+        {state === 'running' && <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[var(--ws-accent-soft)]"><Loader2 className="h-3 w-3 animate-spin" /> scanning</span>}
         {state === 'queued' && <span className="font-mono text-[10px] uppercase tracking-wider text-gray-600">queued</span>}
-        {state === 'idle' && <span className="h-1.5 w-1.5 rounded-full bg-white/15" />}
+        {state === 'idle' && <span className="h-1.5 w-1.5 rounded-full bg-[var(--ws-overlay)]/15" />}
         {state === 'done' && (
-          <span className={cn('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px]', count ? 'border-white/15 text-white' : 'border-emerald-400/25 text-emerald-300')}>
+          <span className={cn('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px]', count ? 'border-[var(--ws-line)]/15 text-[var(--ws-ink)]' : 'border-emerald-400/25 text-emerald-300')}>
             {count ? `${count} found` : <><Check className="h-3 w-3" /> clean</>}
           </span>
         )}
@@ -811,15 +812,15 @@ function FindingRow({ finding, active, onJump }: { finding: Finding; active?: bo
       onClick={onJump}
       className={cn(
         'group relative w-full overflow-hidden rounded-xl border p-3.5 pl-4 text-left transition-colors',
-        active ? 'border-[#ff7a17]/40 bg-[#ff7a17]/[0.05]' : 'border-white/[0.07] bg-white/[0.02] hover:border-white/15'
+        active ? 'border-[var(--ws-accent)]/40 bg-[var(--ws-accent)]/[0.05]' : 'border-[var(--ws-line)]/[0.07] bg-[var(--ws-overlay)]/[0.02] hover:border-[var(--ws-line)]/15'
       )}
     >
       <span className={cn('absolute inset-y-0 left-0 w-[3px]', tone.bar)} />
       <div className="mb-1.5 flex items-center gap-2">
         <span className={cn('rounded-full border px-1.5 py-px font-mono text-[9.5px] uppercase tracking-wider', tone.ring, tone.text)}>{finding.severity}</span>
-        <span className="font-mono text-[11px] text-[#ffc285]/80">agent_{finding.agent}</span>
+        <span className="font-mono text-[11px] text-[var(--ws-accent-soft)]/80">agent_{finding.agent}</span>
         <span className="truncate font-mono text-[11px] text-gray-600">{finding.category}</span>
-        <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.08] px-1.5 py-0.5 font-mono text-[10.5px] text-gray-400 transition-colors group-hover:border-[#ff7a17]/40 group-hover:text-white">
+        <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--ws-line)]/[0.08] px-1.5 py-0.5 font-mono text-[10.5px] text-gray-400 transition-colors group-hover:border-[var(--ws-accent)]/40 group-hover:text-[var(--ws-ink)]">
           {finding.line_ref}
           {line && <CornerDownRight className="h-3 w-3" />}
         </span>
@@ -827,8 +828,8 @@ function FindingRow({ finding, active, onJump }: { finding: Finding; active?: bo
       <p className="text-[13px] leading-relaxed text-gray-300">{finding.description}</p>
       {typeof finding.confidence === 'number' && (
         <div className="mt-2 flex items-center gap-2">
-          <div className="h-0.5 w-16 overflow-hidden rounded-full bg-white/[0.06]">
-            <div className="h-full bg-white/40" style={{ width: `${Math.round(finding.confidence * 100)}%` }} />
+          <div className="h-0.5 w-16 overflow-hidden rounded-full bg-[var(--ws-overlay)]/[0.06]">
+            <div className="h-full bg-[var(--ws-overlay)]/40" style={{ width: `${Math.round(finding.confidence * 100)}%` }} />
           </div>
           <span className="font-mono text-[10px] text-gray-600">{Math.round(finding.confidence * 100)}% confidence</span>
         </div>
@@ -841,7 +842,7 @@ function SeverityBar({ breakdown }: { breakdown?: ReviewResult['severityBreakdow
   const total = breakdown ? SEVERITY_ORDER.reduce((n, k) => n + breakdown[k], 0) : 0
   return (
     <div>
-      <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+      <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--ws-overlay)]/[0.06]">
         {breakdown && total > 0 && SEVERITY_ORDER.map(k => breakdown[k] > 0 && (
           <div key={k} className={cn('h-full', severityTone(k).bar)} style={{ width: `${(breakdown[k] / total) * 100}%` }} />
         ))}
@@ -863,17 +864,17 @@ function DiffBlock({ fix, index }: { fix: Fix; index: number }) {
   const removed = (fix.original_code || '').replace(/\n$/, '').split('\n')
   const added = (fix.suggested_code || '').replace(/\n$/, '').split('\n')
   return (
-    <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#0c0d0f]">
-      <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-2">
+    <div className="overflow-hidden rounded-xl border border-[var(--ws-line)]/[0.08] bg-[var(--ws-surface-0c0d0f)]">
+      <div className="flex items-center justify-between border-b border-[var(--ws-line)]/[0.06] px-4 py-2">
         <span className="flex items-center gap-2 font-mono text-[11px] text-gray-400">
-          <PenTool className="h-3 w-3 text-[#ffc285]" />
+          <PenTool className="h-3 w-3 text-[var(--ws-accent-soft)]" />
           {fix.file_path || `patch_${index + 1}`}
           <span className="text-red-300/80">−{removed.length}</span>
           <span className="text-emerald-300/80">+{added.length}</span>
         </span>
         <button
           onClick={() => { navigator.clipboard.writeText(fix.suggested_code); setCopied(true); setTimeout(() => setCopied(false), 2000) }}
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-mono text-[10.5px] uppercase tracking-wider text-gray-500 transition-colors hover:bg-white/[0.06] hover:text-white"
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-mono text-[10.5px] uppercase tracking-wider text-gray-500 transition-colors hover:bg-[var(--ws-overlay)]/[0.06] hover:text-[var(--ws-ink)]"
         >
           {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
           {copied ? 'Copied' : 'Copy fix'}
@@ -894,8 +895,8 @@ function DiffBlock({ fix, index }: { fix: Fix; index: number }) {
 export default function CodeReviewerPage() {
   return (
     <Suspense fallback={
-      <div className="flex h-full items-center justify-center bg-[#0a0a0a]">
-        <Loader2 className="h-5 w-5 animate-spin text-[#ffc285]" />
+      <div className="flex h-full items-center justify-center bg-[var(--ws-surface-0a0a0a)]">
+        <Loader2 className="h-5 w-5 animate-spin text-[var(--ws-accent-soft)]" />
       </div>
     }>
       <CodeReviewerContent />

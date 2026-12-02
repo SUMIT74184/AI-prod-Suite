@@ -2,13 +2,14 @@
 
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { formatDistanceToNow } from 'date-fns'
-import { AlertTriangle, Check, Loader2, Lock, Send, Trash2 } from 'lucide-react'
+import { AlertTriangle, Check, Loader2, Lock, Send, Trash2, Webhook } from 'lucide-react'
+import { BrandTile } from '@/components/brand-icons'
 import { cn } from '@/lib/utils'
 import { MonoLabel, StatusDot, ui } from '@/components/workspace/kit'
 import { apiError, apiFetch } from '@/lib/api'
 
 // Shapes returned by backend/app/routers/notifications.py
-type Kind = 'slack' | 'discord'
+export type Kind = 'slack' | 'discord' | 'teams' | 'webhook'
 
 interface Channel {
   kind: Kind
@@ -33,7 +34,7 @@ interface Settings {
   channels: Channel[]
 }
 
-const PROVIDERS: { kind: Kind; name: string; placeholder: string; help: string }[] = [
+export const PROVIDERS: { kind: Kind; name: string; placeholder: string; help: string }[] = [
   {
     kind: 'slack',
     name: 'Slack',
@@ -46,7 +47,35 @@ const PROVIDERS: { kind: Kind; name: string; placeholder: string; help: string }
     placeholder: 'https://discord.com/api/webhooks/…',
     help: 'In Discord: Server Settings → Integrations → Webhooks → New Webhook, pick a channel, Copy Webhook URL.',
   },
+  {
+    kind: 'teams',
+    name: 'Microsoft Teams',
+    placeholder: 'https://….logic.azure.com/workflows/…/triggers/manual/paths/invoke?…',
+    help: 'In Teams: open the channel → ••• → Workflows → "Post to a channel when a webhook request is received", finish the steps, copy the URL it gives you.',
+  },
+  {
+    kind: 'webhook',
+    name: 'Webhook',
+    placeholder: 'https://your-service.example.com/hooks/prodsuite',
+    help: 'Any public HTTPS address. Each event is sent as a JSON POST with event, title, text, url and fields. Works with Zapier, Make, n8n or your own service.',
+  },
 ]
+
+/** The service's real logo; a generic webhook gets a plain webhook symbol. */
+export function ChannelLogo({ kind, size = 'md' }: { kind: Kind; size?: 'sm' | 'md' | 'lg' }) {
+  if (kind !== 'webhook') return <BrandTile brand={kind} size={size} />
+  return (
+    <span
+      className={cn(
+        'flex shrink-0 items-center justify-center border border-[var(--ws-line)]/[0.1] bg-[var(--ws-overlay)]/[0.04] text-gray-300',
+        size === 'sm' ? 'h-7 w-7 rounded-md' : size === 'lg' ? 'h-12 w-12 rounded-2xl' : 'h-9 w-9 rounded-lg'
+      )}
+      title="Webhook"
+    >
+      <Webhook className={size === 'lg' ? 'h-6 w-6' : 'h-[18px] w-[18px]'} strokeWidth={1.75} />
+    </span>
+  )
+}
 
 function ChannelCard({
   provider,
@@ -116,7 +145,7 @@ function ChannelCard({
         return
       }
       const body: { ok: boolean; error: string | null } = await res.json()
-      setMessage(body.ok ? { ok: true, text: `Test message sent. Check your ${provider.name} channel.` } : { ok: false, text: body.error || 'The test failed.' })
+      setMessage(body.ok ? { ok: true, text: provider.kind === 'webhook' ? 'Test message delivered.' : `Test message sent. Check your ${provider.name} channel.` } : { ok: false, text: body.error || 'The test failed.' })
       await onChanged()
     } catch {
       setMessage({ ok: false, text: 'Could not reach the server.' })
@@ -151,16 +180,19 @@ function ChannelCard({
         : { tone: 'done' as const, text: 'Connected' }
 
   return (
-    <form onSubmit={save} className="ws-panel p-6">
+    <form id={`channel-${provider.kind}`} onSubmit={save} className="ws-panel scroll-mt-6 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="text-[16px] tracking-tight text-white">{provider.name}</h3>
+        <div className="flex items-start gap-3">
+          <ChannelLogo kind={provider.kind} />
+          <div>
+          <h3 className="text-[16px] tracking-tight text-[var(--ws-ink)]">{provider.name}</h3>
           <p className="mt-1 flex items-center gap-2 text-[12.5px] text-gray-400">
             <StatusDot tone={status.tone} /> {status.text}
             {channel?.last_sent_at && (
               <span className="text-gray-600">· last sent {formatDistanceToNow(new Date(channel.last_sent_at), { addSuffix: true })}</span>
             )}
           </p>
+          </div>
         </div>
         {channel && (
           <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-gray-500" title="The full URL is stored encrypted and never shown">
@@ -207,7 +239,7 @@ function ChannelCard({
             >
               <input
                 type="checkbox"
-                className="h-3.5 w-3.5 accent-[#ff7a17]"
+                className="h-3.5 w-3.5 accent-[var(--ws-accent)]"
                 checked={ev.available && selected.includes(ev.key)}
                 disabled={!ev.available || !editable}
                 onChange={() => toggle(ev.key)}
@@ -219,7 +251,7 @@ function ChannelCard({
         </div>
         {channel && (
           <label className="mt-4 flex cursor-pointer items-center gap-2.5 text-[13.5px] text-gray-300">
-            <input type="checkbox" className="h-3.5 w-3.5 accent-[#ff7a17]" checked={enabled} onChange={e => setEnabled(e.target.checked)} />
+            <input type="checkbox" className="h-3.5 w-3.5 accent-[var(--ws-accent)]" checked={enabled} onChange={e => setEnabled(e.target.checked)} />
             Notifications on
           </label>
         )}
@@ -275,6 +307,12 @@ export default function NotificationsPanel() {
     load()
   }, [load])
 
+  // Integrations links here as ?tab=notifications#channel-teams
+  const loaded = data !== null
+  useEffect(() => {
+    if (loaded && window.location.hash) document.querySelector(window.location.hash)?.scrollIntoView({ behavior: 'smooth' })
+  }, [loaded])
+
   if (!data) {
     return (
       <section className="ws-panel p-6">
@@ -287,7 +325,7 @@ export default function NotificationsPanel() {
     <div className="space-y-6">
       <section className="ws-panel p-6">
         <MonoLabel index="01">Notifications</MonoLabel>
-        <h2 className="mb-1 mt-2 text-[19px] tracking-tight text-white">Slack and Discord</h2>
+        <h2 className="mb-1 mt-2 text-[19px] tracking-tight text-[var(--ws-ink)]">Slack, Discord, Teams and webhooks</h2>
         <p className="text-[13px] leading-relaxed text-gray-500">
           Post to a channel when work in this workspace finishes. Settings are shared by everyone in the workspace.
         </p>

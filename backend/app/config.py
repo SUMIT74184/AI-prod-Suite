@@ -40,6 +40,12 @@ OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
 # The one default model for every module (chat, code review, research, workflows)
 OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "").strip() or "nvidia/nemotron-3-ultra-550b-a55b:free"
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+# "Included models": the server's own keys above, offered to every workspace. Set to false to make
+# every workspace bring its own API key (Settings -> AI models).
+PLATFORM_LLM_ENABLED = os.getenv("PLATFORM_LLM_ENABLED", "true").strip().lower() not in ("0", "false", "no", "off")
+# Let "Custom endpoint" keys point at private or local addresses (e.g. Ollama on localhost).
+# Only for a server you alone use: anyone who can add a key could reach your internal network.
+LLM_ALLOW_PRIVATE_ENDPOINTS = os.getenv("LLM_ALLOW_PRIVATE_ENDPOINTS", "false").strip().lower() in ("1", "true", "yes", "on")
 
 # ---------------------------------------------------------------------------
 # Code review of a repository URL

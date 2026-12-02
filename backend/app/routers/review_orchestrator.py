@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.code_review_agent.runner import start_cli_review, handle_tool_response
+from app.core import llm_routing
 from app.core.auth import AuthContext, audit, require_role
 
 logger = logging.getLogger(__name__)
@@ -70,7 +71,8 @@ def start_cli_review_endpoint(req: CLIReviewRequest, ctx: AuthContext = Depends(
     """
     logger.info("Starting CLI review for repo: %s", req.repo_name)
     audit(ctx, "code_review.run", details={"repo": req.repo_name, "source": "cli"})
-    session_id, state = start_cli_review(req.git_diff, req.repo_name, owner=ctx.user_id)
+    with llm_routing.scope(ctx.workspace_id, "code-reviewer"):
+        session_id, state = start_cli_review(req.git_diff, req.repo_name, owner=ctx.user_id)
     return _review_response(session_id, state)
 
 
@@ -83,7 +85,8 @@ def submit_tool_result(req: ToolResponseRequest, ctx: AuthContext = Depends(requ
     logger.info("Received tool results for session: %s", req.session_id)
     tool_results_dict = {tr.tool_call_id: tr.result for tr in req.results}
     try:
-        state = handle_tool_response(req.session_id, tool_results_dict, owner=ctx.user_id)
+        with llm_routing.scope(ctx.workspace_id, "code-reviewer"):
+            state = handle_tool_response(req.session_id, tool_results_dict, owner=ctx.user_id)
     except ValueError as e:
         status = 409 if "already being resumed" in str(e) or "not waiting" in str(e) else 404
         raise HTTPException(status_code=status, detail=str(e))

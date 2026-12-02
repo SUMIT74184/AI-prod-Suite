@@ -81,7 +81,7 @@ def retrieve(
     try:
         query_embedding = embed_query(question)
     except RuntimeError as exc:
-        if "Gemini API key is not configured" in str(exc):
+        if "Gemini API key is not configured" in str(exc) or "needs a Google Gemini key" in str(exc):
             logger.info("Retrieval bypassed: %s", exc)
         else:
             logger.error("Failed to embed query: %s", exc)

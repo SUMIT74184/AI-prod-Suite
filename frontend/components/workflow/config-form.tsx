@@ -96,10 +96,10 @@ function Field({
         type="button"
         disabled={readOnly}
         onClick={() => onChange(!value)}
-        className={cn('relative h-5 w-9 rounded-full transition-colors', value ? 'bg-[#ff7a17]' : 'bg-white/10')}
+        className={cn('relative h-5 w-9 rounded-full transition-colors', value ? 'bg-[var(--ws-accent)]' : 'bg-[var(--ws-overlay)]/10')}
         aria-pressed={!!value}
       >
-        <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all', value ? 'left-[18px]' : 'left-0.5')} />
+        <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-[var(--ws-button)] transition-all', value ? 'left-[18px]' : 'left-0.5')} />
       </button>
     )
   }
@@ -147,7 +147,7 @@ function Field({
                 disabled={readOnly}
                 onClick={() => onChange(on ? list.filter(x => x !== opt) : [...list, opt])}
                 className={cn('rounded-full border px-2.5 py-1 font-mono text-[11px] transition-colors',
-                  on ? 'border-[#ff7a17]/50 bg-[#ff7a17]/10 text-[#ffc285]' : 'border-white/10 text-gray-500 hover:text-gray-300')}
+                  on ? 'border-[var(--ws-accent)]/50 bg-[var(--ws-accent)]/10 text-[var(--ws-accent-soft)]' : 'border-[var(--ws-line)]/10 text-gray-500 hover:text-gray-300')}
               >
                 {String(opt)}
               </button>
@@ -161,7 +161,7 @@ function Field({
       return (
         <div className="space-y-2">
           {list.map((entry, i) => (
-            <div key={i} className="relative rounded-xl border border-white/[0.07] bg-white/[0.02] p-3 pr-9">
+            <div key={i} className="relative rounded-xl border border-[var(--ws-line)]/[0.07] bg-[var(--ws-overlay)]/[0.02] p-3 pr-9">
               {!readOnly && (
                 <button type="button" onClick={() => onChange(list.filter((_, j) => j !== i))} className="absolute right-2 top-2 text-gray-600 hover:text-red-300" aria-label="Remove">
                   <Trash2 className="h-3.5 w-3.5" />

@@ -17,12 +17,40 @@ Why separate from the rest of the RAG pipeline?
 import logging
 from typing import List
 
+import threading
+
+from app.core import llm_routing
 from app.core.gemini_client import gemini_client, EMBEDDING_MODEL
 
 logger = logging.getLogger(__name__)
 
 # Gemini embedding API supports batches; we cap at 100 to stay within limits.
 _BATCH_SIZE = 100
+
+
+_clients: dict = {}
+_clients_lock = threading.Lock()
+
+
+def _client():
+    """A Gemini client for the key in use: the workspace's own Gemini key when it added one,
+    else the server's. The embedding model is the same either way, so vectors stay comparable."""
+    route = llm_routing.peek()
+    if route is None:                  # no workspace in scope: the server's key, as before
+        if gemini_client is None:
+            raise RuntimeError("Gemini API key is not configured. Vector embeddings are disabled.")
+        return gemini_client
+    key = route.embed_key              # the workspace's Gemini key, else the server's when allowed
+    if not key:
+        raise RuntimeError("Document search needs a Google Gemini key. A workspace owner can add one "
+                           "in Settings → AI models.")
+    with _clients_lock:
+        if key not in _clients:
+            from google import genai
+            if len(_clients) >= 32:
+                _clients.pop(next(iter(_clients)))
+            _clients[key] = genai.Client(api_key=key)
+        return _clients[key]
 
 
 def embed_texts(texts: List[str]) -> List[List[float]]:
@@ -42,8 +70,7 @@ def embed_texts(texts: List[str]) -> List[List[float]]:
     if not texts:
         raise ValueError("embed_texts() received an empty list.")
 
-    if gemini_client is None:
-        raise RuntimeError("Gemini API key is not configured. Vector embeddings are disabled.")
+    client = _client()
 
     embeddings: List[List[float]] = []
 
@@ -57,7 +84,7 @@ def embed_texts(texts: List[str]) -> List[List[float]]:
             len(texts),
         )
         try:
-            result = gemini_client.models.embed_content(
+            result = client.models.embed_content(
                 model=EMBEDDING_MODEL,
                 contents=batch,
             )

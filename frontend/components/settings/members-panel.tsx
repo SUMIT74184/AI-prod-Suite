@@ -26,7 +26,7 @@ function RoleSelect({ value, onChange, disabled, label }: { value: Role; onChang
       className="ws-field h-8 cursor-pointer px-2.5 text-[12.5px] disabled:cursor-default disabled:opacity-70"
     >
       {ROLES.map(r => (
-        <option key={r.value} value={r.value} className="bg-[#111113]">
+        <option key={r.value} value={r.value} className="bg-[var(--ws-surface-111113)]">
           {r.label}
         </option>
       ))}
@@ -150,7 +150,7 @@ export default function MembersPanel() {
           </form>
         ) : (
           <div className="mt-2 flex items-center gap-2">
-            <h2 className="text-[19px] tracking-tight text-white">{data.workspace.name}</h2>
+            <h2 className="text-[19px] tracking-tight text-[var(--ws-ink)]">{data.workspace.name}</h2>
             {isOwner && (
               <button
                 onClick={() => {
@@ -171,7 +171,7 @@ export default function MembersPanel() {
         </p>
 
         {!isTeam && (
-          <div className="mt-5 rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+          <div className="mt-5 rounded-xl border border-[var(--ws-line)]/[0.07] bg-[var(--ws-overlay)]/[0.02] p-4">
             <p className="text-[13.5px] text-gray-300">
               A personal workspace is just for you. To work with others, create a team workspace and invite them.
             </p>
@@ -228,7 +228,7 @@ export default function MembersPanel() {
           <p className="mt-2 text-[12px] text-gray-600">{ROLES.find(r => r.value === role)?.hint}. Invites expire after 14 days.</p>
 
           {data.invites.length > 0 && (
-            <ul className="mt-5 divide-y divide-white/[0.05] border-t border-white/[0.05]">
+            <ul className="mt-5 divide-y divide-[var(--ws-line)]/[0.05] border-t border-[var(--ws-line)]/[0.05]">
               {data.invites.map(inv => (
                 <li key={inv.id} className="flex items-center justify-between gap-3 py-2.5">
                   <div className="min-w-0">
@@ -257,14 +257,14 @@ export default function MembersPanel() {
         <MonoLabel index={isTeam && isOwner ? '03' : '02'}>
           <Users className="h-3 w-3" /> Members · {data.members.length}
         </MonoLabel>
-        <ul className="mt-4 divide-y divide-white/[0.05]">
+        <ul className="mt-4 divide-y divide-[var(--ws-line)]/[0.05]">
           {data.members.map(m => {
             const isMe = m.user_id === data.me
             const lastOwner = m.role === 'owner' && ownerCount === 1
             return (
               <li key={m.user_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-[12px] uppercase text-gray-300">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--ws-line)]/10 bg-[var(--ws-overlay)]/[0.04] text-[12px] uppercase text-gray-300">
                     {(m.name || m.email || '?').charAt(0)}
                   </span>
                   <div className="min-w-0">

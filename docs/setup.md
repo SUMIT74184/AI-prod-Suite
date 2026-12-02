@@ -150,6 +150,24 @@ Choose the events, click **Connect**, then **Send test message**. Messages are s
 
 Only Slack and Discord webhook URLs are accepted, so a saved URL can't make the server call anywhere else. The API never returns the URL, only a short hint, and text from PR titles or research queries can't @-mention anyone. If a delivery fails (for example, the webhook was deleted), the reason appears on the card.
 
+## 7. AI models: included models and your own keys
+
+Every workspace chooses its models in **Settings → AI models**. There are two sources:
+
+- **Included models:** the server's own key from `backend/.env` (`OPENROUTER_API_KEY`, or `GEMINI_API_KEY` if that isn't set). Set `PLATFORM_LLM_ENABLED=false` to stop offering them; every workspace then needs its own key.
+- **Your own keys (bring your own key):** an owner adds API keys for Anthropic (Claude), OpenAI (GPT and Codex models), Google Gemini, Mistral, DeepSeek, OpenRouter, Groq, xAI, Together, or any OpenAI-compatible endpoint (LiteLLM, OmniRoute, vLLM and other routers). The provider bills the key's own account.
+
+Owners then pick a default model and, if they want, a different model for each module (Research Assistant, Code Reviewer, Web Research, Workflows). The Prompt Library lists the keys' models in its model picker. GitHub PR reviews use the Code Reviewer model of the workspace the repository is linked to.
+
+What to know:
+
+- `SECRETS_ENCRYPTION_KEY` must be set: keys are stored encrypted and never returned by the API; the page shows only the last four characters.
+- A key is checked against the provider's model list before it is saved. A rejected key is not saved.
+- **Fallback:** with "If your key fails, use the included models" on, a request whose key is rejected, out of credit, rate limited or whose provider is down runs on the included models instead. A wrong model name or a bad request still fails, so the mistake is visible.
+- Document indexing for the Research Assistant uses Gemini embeddings: the workspace's own Gemini key if it added one, otherwise the server's `GEMINI_API_KEY`.
+- **Custom endpoints** must be public `https` URLs. The address is checked on every call, so an endpoint can't be pointed at the server's own network later. For a single-user server that talks to a local model (Ollama, LM Studio), set `LLM_ALLOW_PRIVATE_ENDPOINTS=true`.
+- Claude Pro/Max and ChatGPT subscriptions can't be used: the providers only allow API keys in other apps.
+
 ## Running the tests
 
 ```bash

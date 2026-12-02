@@ -523,6 +523,26 @@ def test_run_history_is_paged(alice):
     assert alice.get("/api/py/workflows").json()["items"][0]["last_run_status"] == "succeeded"
 
 
+def test_workspace_run_list_spans_workflows_and_is_scoped(alice, bob):
+    ok = create(alice, defn([trigger(), echo("a")], [("t", "a")]), name="Good")
+    bad = create(alice, defn([trigger(), echo("a", fail_times=5, retryable=False)], [("t", "a")]), name="Bad")
+    gone = create(alice, defn([trigger(), echo("a")], [("t", "a")]), name="Gone")
+    for wf in (ok, bad, gone):
+        start(alice, wf)
+    drain()
+    alice.delete(f"/api/py/workflows/{gone}")                  # archived: its runs are hidden
+
+    items = alice.get("/api/py/workflow-runs").json()["items"]
+    assert {(r["workflow_name"], r["status"]) for r in items} == {("Good", "succeeded"), ("Bad", "failed")}
+    assert items[0]["created_at"] >= items[1]["created_at"]     # newest first
+
+    failed = alice.get("/api/py/workflow-runs", params={"status": ["failed", "running"]}).json()["items"]
+    assert [r["workflow_id"] for r in failed] == [bad] and failed[0]["error"]
+    assert len(alice.get("/api/py/workflow-runs?limit=1").json()["items"]) == 1
+    assert alice.get("/api/py/workflow-runs?status=nope").status_code == 422
+    assert bob.get("/api/py/workflow-runs").json()["items"] == []
+
+
 def test_published_runs_notify_but_draft_runs_do_not(alice, monkeypatch):
     sent = []
     from app.notifications import service

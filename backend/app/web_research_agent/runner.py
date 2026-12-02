@@ -1,125 +1,123 @@
 """
 web_research_agent/runner.py
 =============================
-Public API for the Web Research Agent.
+Public API of the Web Research Agent.
 
-This is the only file that callers outside the package should import.
-It exposes two functions:
+    run_agent(query, options)               → final result dict (blocking)
+    stream_agent(query, options, cancel)    → generator of SSE-ready events
 
-    run_agent(query)     → AgentState   (blocking — waits for full completion)
-    stream_agent(query)  → Generator    (yields dicts after each node completes)
-
-Usage:
-    from app.web_research_agent.runner import run_agent, stream_agent
-
-    # Blocking
-    result = run_agent("Explain transformer architecture")
-    print(result["report"])
-
-    # Streaming (for FastAPI SSE endpoint)
-    for update in stream_agent("Explain transformer architecture"):
-        print(update)  # {"status": "plan", "message": "...", "data": {...}}
+Both return / end with the same result payload (see final_payload). It includes
+"evidence" — the sources' most relevant text — which callers persist so
+follow-up questions can be answered without searching again; strip it before
+sending the payload to a browser.
 """
 
 import logging
-from typing import Generator, Dict, Any
+import threading
+import time
+import uuid
+from typing import Any, Dict, Generator, Optional
 
+from app.core.llm_client import LLMCancelled
+from app.web_research_agent.evidence import evidence_payload
 from app.web_research_agent.graph import compiled_graph
-from app.web_research_agent.state import AgentState, initial_state
-from app.web_research_agent.streaming import format_stream_event
+from app.web_research_agent.modes import get_mode
+from app.web_research_agent.state import AgentState, ResearchOptions, initial_state
+from app.web_research_agent.streaming import format_custom_event, format_stream_event
+from app.web_research_agent.tools import configured_providers, terms
 
 logger = logging.getLogger(__name__)
 
+RECURSION_LIMIT = 40
 
-# ---------------------------------------------------------------------------
-# Blocking runner
-# ---------------------------------------------------------------------------
 
-def run_agent(query: str) -> AgentState:
-    """
-    Run the full research agent graph and return the final state.
+def final_payload(state: Dict[str, Any], run_id: str, elapsed: float) -> Dict[str, Any]:
+    sources = state.get("sources", [])
+    mode = get_mode(state.get("mode", "general"))
+    stats = dict(state.get("stats", {}))
+    stats.update(elapsed=round(elapsed, 1), sources_read=len(sources),
+                 words_read=sum(s.word_count for s in sources),
+                 results_found=len(state.get("search_results", [])))
+    analysis = state.get("analysis") or {}
+    q_terms = terms(state.get("query", "") + " " + " ".join(state.get("sub_queries", [])))
+    return {
+        "run_id": run_id,
+        "query": state.get("query", ""),
+        "title": state.get("title", ""),
+        "mode": mode.id,
+        "mode_label": mode.label,
+        "options": state.get("options", {}),
+        "report": state.get("report", ""),
+        "sources": [s.card() for s in sources],
+        "further_reading": state.get("further_reading", []),
+        "sub_queries": state.get("sub_queries", []),
+        "iteration": state.get("iteration", 0),
+        "analysis": {k: analysis.get(k) for k in ("synthesis", "key_points", "contradictions", "gaps", "confidence")},
+        "suggested_questions": state.get("suggested_questions", []),
+        "warnings": state.get("warnings", []),
+        "stats": stats,
+        "error": state.get("error"),
+        "evidence": evidence_payload(sources, q_terms),
+    }
 
-    Args:
-        query: The research topic or question to investigate.
 
-    Returns:
-        The final AgentState dict.
-    """
-    logger.info("Starting research agent for query: '%s'", query)
-    state = initial_state(query)
+def _config(cancel: Optional[threading.Event]) -> Dict[str, Any]:
+    return {"configurable": {"cancel": cancel or threading.Event()}, "recursion_limit": RECURSION_LIMIT}
 
+
+def run_agent(query: str, options: Optional[ResearchOptions] = None,
+              cancel: Optional[threading.Event] = None) -> Dict[str, Any]:
+    """Run the whole graph and return the final payload."""
+    started = time.monotonic()
+    run_id = uuid.uuid4().hex
+    state = initial_state(query, options)
     try:
-        final_state = compiled_graph.invoke(state)
-        logger.info(
-            "Agent completed. Report length: %d chars, Sources: %d",
-            len(final_state.get("report", "")),
-            len(final_state.get("sources", [])),
-        )
-        return final_state
+        final_state = compiled_graph.invoke(state, config=_config(cancel))
     except Exception as exc:
-        logger.error("Agent failed: %s", exc)
-        return {
-            **state,
-            "report": f"# Research Failed\n\nThe agent encountered an error: {exc}",
-            "status": "error",
-            "error": str(exc),
-        }
+        logger.error("Research agent failed: %s", exc)
+        final_state = {**state, "report": f"# Research failed\n\nThe agent hit an error: {exc}",
+                       "status": "error", "error": str(exc)}
+    return final_payload(final_state, run_id, time.monotonic() - started)
 
 
-# ---------------------------------------------------------------------------
-# Streaming runner — uses enriched formatter from streaming/ package
-# ---------------------------------------------------------------------------
-
-def stream_agent(query: str) -> Generator[Dict[str, Any], None, None]:
+def stream_agent(query: str, options: Optional[ResearchOptions] = None,
+                 cancel: Optional[threading.Event] = None) -> Generator[Dict[str, Any], None, None]:
     """
-    Run the research agent and yield enriched progress updates after each node.
-
-    Each node completion emits a rich insight event with granular data
-    (search result previews, page titles, analysis excerpts, etc.)
-    so the frontend can display real-time activity.
-
-    Args:
-        query: The research topic.
-
-    Yields:
-        Progress dicts for each node, then the final complete event.
+    Run the graph and yield an event after each node, live progress events while
+    nodes work, report text as it is written, and finally a "complete" event
+    carrying the full result payload.
     """
-    logger.info("Streaming research agent for query: '%s'", query)
-    state = initial_state(query)
-    final_state: Dict[str, Any] = dict(state)
+    started = time.monotonic()
+    run_id = uuid.uuid4().hex
+    state: AgentState = initial_state(query, options)
+    merged: Dict[str, Any] = dict(state)
+    logger.info("Streaming research %s: %r (%s)", run_id, query, state["options"])
 
+    yield {"status": "start", "message": "Research started",
+           "data": {"run_id": run_id, "options": state["options"], "providers": configured_providers()}}
     try:
-        for event in compiled_graph.stream(state):
-            for node_name, node_output in event.items():
-                if node_name.startswith("__"):
+        for mode, chunk in compiled_graph.stream(state, config=_config(cancel), stream_mode=["updates", "custom"]):
+            if cancel is not None and cancel.is_set():
+                logger.info("Research %s cancelled", run_id)
+                return
+            if mode == "custom":
+                if isinstance(chunk, dict):
+                    yield format_custom_event(chunk)
+                continue
+            for node_name, out in chunk.items():
+                if node_name.startswith("__") or not isinstance(out, dict):
                     continue
-
-                # Merge node output into our tracked final_state
-                final_state.update(node_output)
-
-                # Use the enriched formatter from streaming/ package
-                update = format_stream_event(node_name, node_output)
-                logger.debug("Stream event: %s", update)
-                yield update
-
-        # After the stream ends, emit the final "complete" event
-        # with the full result so the frontend doesn't need a second call
-        yield {
-            "status": "complete",
-            "message": "Research complete!",
-            "data": {
-                "report":      final_state.get("report", ""),
-                "sources":     final_state.get("sources", []),
-                "sub_queries": final_state.get("sub_queries", []),
-                "iteration":   final_state.get("iteration", 0),
-                "error":       final_state.get("error"),
-            },
-        }
-
+                prev_warnings = merged.get("warnings", [])
+                merged.update(out)
+                event = format_stream_event(node_name, out, {**merged, "_prev_warnings": prev_warnings})
+                yield event
+    except LLMCancelled:
+        logger.info("Research %s cancelled during an LLM call", run_id)
+        return
     except Exception as exc:
-        logger.error("Stream agent failed: %s", exc)
-        yield {
-            "status": "error",
-            "message": f"Agent failed: {exc}",
-            "data": {},
-        }
+        logger.exception("Research %s failed", run_id)
+        yield {"status": "error", "message": f"Research failed: {exc}", "data": {"message": str(exc)}}
+        return
+
+    yield {"status": "complete", "message": "Research complete",
+           "data": final_payload(merged, run_id, time.monotonic() - started)}

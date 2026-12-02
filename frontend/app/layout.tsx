@@ -9,8 +9,8 @@ export const metadata: Metadata = {
   description: 'Comprehensive AI-powered research assistant and productivity tools',
   generator: 'v0.app',
   icons: {
-    icon: '/logo.svg',
-    apple: '/apple-icon.png',
+    icon: '/logo.svg?v=3',
+    apple: '/apple-icon.png?v=3',
   },
 }
 

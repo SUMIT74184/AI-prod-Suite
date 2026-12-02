@@ -20,7 +20,8 @@ import logging
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -43,6 +44,11 @@ from app.routers.github import router as github_router
 from app.routers.workspaces import router as workspaces_router
 from app.routers.notifications import router as notifications_router
 from app.routers.workflows import router as workflows_router
+from app.routers.policy import router as policy_router
+from app.routers.usage import router as usage_router
+from app.routers.llm_settings import router as llm_settings_router
+from app.core.llm_errors import LLMNotConfigured
+from app.core.policy import guard
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -101,18 +107,35 @@ app.add_middleware(
 # Mount routers
 # ---------------------------------------------------------------------------
 
-app.include_router(chat_router)                 # Research Assistant chat (RAG)
-app.include_router(ingest_router)               # Document ingestion (file / YouTube / URL)
-app.include_router(generate_router)             # Summary / notes / flashcards / mind map
-app.include_router(web_research_router)         # Web Research Agent
-app.include_router(code_review_router)          # Code Review Agent (web)
-app.include_router(prompt_playground_router)    # Prompt library
-app.include_router(review_orchestrator_router)  # Code Review Agent (CLI protocol)
+# Each module's routers carry its parental-control guard (core/policy.py): an owner can
+# turn the module off for non-owners and cap their AI requests per 24 hours.
+_research = [Depends(guard("research-assistant", ai=r"^POST /api/py/(chat|generate/)"))]
+_web = [Depends(guard("web-research-agent", ai=r"^(POST /api/py/web-research/(run|followup)|GET /api/py/web-research/stream)$"))]
+_review = [Depends(guard("code-reviewer", ai=r"^POST /api/(py/code-review/(run|jobs|repo-jobs)|v1/review/cli)$"))]
+_prompts = [Depends(guard("prompts", ai=r"^POST /api/py/prompt-playground/(execute|compare|stream)$"))]
+_workflows = [Depends(guard("workflow-automation", skip=r"^/api/py/workflow-hooks/"))]
+
+app.include_router(chat_router, dependencies=_research)                # Research Assistant chat (RAG)
+app.include_router(ingest_router, dependencies=_research)              # Document ingestion (file / YouTube / URL)
+app.include_router(generate_router, dependencies=_research)            # Summary / notes / flashcards / mind map
+app.include_router(web_research_router, dependencies=_web)             # Web Research Agent
+app.include_router(code_review_router, dependencies=_review)           # Code Review Agent (web)
+app.include_router(prompt_playground_router, dependencies=_prompts)    # Prompt library
+app.include_router(review_orchestrator_router, dependencies=_review)   # Code Review Agent (CLI protocol)
 app.include_router(admin_router)                # Platform admin (admins only)
 app.include_router(github_router)               # GitHub App: automatic PR reviews
 app.include_router(workspaces_router)           # Team workspaces, members and invites
-app.include_router(notifications_router)        # Slack / Discord notifications
-app.include_router(workflows_router)            # Workflow engine: definitions, runs, live events
+app.include_router(notifications_router)        # Slack / Discord / Teams / webhook notifications
+app.include_router(workflows_router, dependencies=_workflows)  # Workflow engine: definitions, runs, live events
+app.include_router(policy_router)                # Parental controls (workspace rules)
+app.include_router(usage_router)                 # Usage and plan limits
+app.include_router(llm_settings_router)          # Settings -> AI models (bring your own key)
+
+
+@app.exception_handler(LLMNotConfigured)
+async def llm_not_configured(_request: Request, exc: LLMNotConfigured) -> JSONResponse:
+    """No model this workspace can use: say how to add one instead of a 500."""
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
 
 # ---------------------------------------------------------------------------
 # Health check (public)

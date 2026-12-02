@@ -24,6 +24,7 @@ from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from app.core import llm_routing
 from app.core.llm_client import generate_text_stream
 from app.core.prompts import CHAT_SYSTEM_PROMPT
 from app.rag.retriever import retrieve, format_context_block
@@ -88,14 +89,18 @@ def chat(request: ChatRequest, ctx: AuthContext = Depends(require_role("editor")
     claim_or_404(ctx, request.session_id, title, module)
     audit(ctx, "chat.message", "conversation", request.session_id, {"module": module})
 
+    # The workspace's model and key (Settings -> AI models); 409 if it has none
+    route = llm_routing.resolve(ctx.workspace_id, module if module in llm_routing.MODULES else "research-assistant")
+
     # --- RAG Retrieval ---
     retrieved_chunks = []
     if request.session_id:
-        retrieved_chunks = retrieve(
-            session_id=request.session_id,
-            question=latest_user_message,
-            top_k=request.top_k or 5,
-        )
+        with llm_routing.use(route):           # embeddings use the workspace's Gemini key if it has one
+            retrieved_chunks = retrieve(
+                session_id=request.session_id,
+                question=latest_user_message,
+                top_k=request.top_k or 5,
+            )
 
     # --- Build augmented prompt ---
     context_block = format_context_block(retrieved_chunks)
@@ -126,7 +131,8 @@ def chat(request: ChatRequest, ctx: AuthContext = Depends(require_role("editor")
     def generate_stream():
         full_reply = ""
         try:
-            for chunk in generate_text_stream(full_prompt):
+            # The route goes in explicitly: this generator runs outside the request's context
+            for chunk in generate_text_stream(full_prompt, route=route):
                 full_reply += chunk
                 yield chunk
         except Exception as exc:

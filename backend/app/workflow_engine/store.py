@@ -236,6 +236,22 @@ def list_runs(workflow_id: str, status: Optional[str], before: Optional[datetime
         return [dict(r) for r in conn.execute(q).mappings()]
 
 
+def list_workspace_runs(workspace_id: str, statuses: Optional[List[str]], limit: int) -> List[Dict[str, Any]]:
+    """The workspace's newest runs across all its workflows, with each workflow's name.
+    Runs of archived workflows are left out: they can't be opened any more."""
+    q = (select(workflow_runs.c.id, workflow_runs.c.workflow_id, workflows.c.name.label("workflow_name"),
+                workflow_runs.c.status, workflow_runs.c.version, workflow_runs.c.trigger_type, workflow_runs.c.source,
+                workflow_runs.c.error, workflow_runs.c.error_node_id, workflow_runs.c.created_at,
+                workflow_runs.c.started_at, workflow_runs.c.finished_at)
+         .select_from(workflow_runs.join(workflows, workflows.c.id == workflow_runs.c.workflow_id))
+         .where(workflow_runs.c.workspace_id == workspace_id, workflows.c.status != "archived")
+         .order_by(workflow_runs.c.created_at.desc()).limit(limit))
+    if statuses:
+        q = q.where(workflow_runs.c.status.in_(statuses))
+    with transaction() as conn:
+        return [dict(r) for r in conn.execute(q).mappings()]
+
+
 def load_steps(run_id: str, with_data: bool = False) -> Dict[str, Dict[str, Any]]:
     """Step rows by node id. with_data: also input and the full output (read back from the file
     for large outputs)."""

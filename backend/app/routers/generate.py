@@ -27,6 +27,7 @@ from pydantic import BaseModel
 
 from app.rag.retriever import retrieve, RetrievedChunk
 from fastapi import Depends
+from app.core import llm_routing
 from app.core.auth import AuthContext, audit, require_role
 from app.core.database import check_readable, get_session
 from app.generators.summary import generate_summary
@@ -80,8 +81,9 @@ def summary_endpoint(request: GenerateRequest, ctx: AuthContext = Depends(requir
         { "markdown": "<formatted summary>" }
     """
     logger.info("Summary requested for session '%s' (top_k=%d)", request.session_id, request.top_k)
-    chunks = get_context_chunks(ctx, request.session_id, "summarize all content", top_k=request.top_k)
-    markdown = generate_summary(chunks)
+    with llm_routing.scope(ctx.workspace_id, "research-assistant"):
+        chunks = get_context_chunks(ctx, request.session_id, "summarize all content", top_k=request.top_k)
+        markdown = generate_summary(chunks)
     return {"markdown": markdown}
 
 
@@ -94,8 +96,9 @@ def notes_endpoint(request: GenerateRequest, ctx: AuthContext = Depends(require_
         { "markdown": "<formatted notes>" }
     """
     logger.info("Notes requested for session '%s' (top_k=%d)", request.session_id, request.top_k)
-    chunks = get_context_chunks(ctx, request.session_id, "key concepts topics and important details", top_k=request.top_k)
-    markdown = generate_notes(chunks)
+    with llm_routing.scope(ctx.workspace_id, "research-assistant"):
+        chunks = get_context_chunks(ctx, request.session_id, "key concepts topics and important details", top_k=request.top_k)
+        markdown = generate_notes(chunks)
     return {"markdown": markdown}
 
 
@@ -114,8 +117,9 @@ def flashcards_endpoint(request: GenerateRequest, ctx: AuthContext = Depends(req
         }
     """
     logger.info("Flashcards requested for session '%s' (top_k=%d)", request.session_id, request.top_k)
-    chunks = get_context_chunks(ctx, request.session_id, "key concepts definitions terms facts", top_k=request.top_k)
-    result = generate_flashcards(chunks)
+    with llm_routing.scope(ctx.workspace_id, "research-assistant"):
+        chunks = get_context_chunks(ctx, request.session_id, "key concepts definitions terms facts", top_k=request.top_k)
+        result = generate_flashcards(chunks)
     return result.to_dict()
 
 
@@ -138,6 +142,7 @@ def mindmap_endpoint(request: GenerateRequest, ctx: AuthContext = Depends(requir
         }
     """
     logger.info("Mindmap requested for session '%s' (top_k=%d)", request.session_id, request.top_k)
-    chunks = get_context_chunks(ctx, request.session_id, "main topics themes structure overview", top_k=request.top_k)
-    result = generate_mindmap(chunks)
+    with llm_routing.scope(ctx.workspace_id, "research-assistant"):
+        chunks = get_context_chunks(ctx, request.session_id, "main topics themes structure overview", top_k=request.top_k)
+        result = generate_mindmap(chunks)
     return result.to_dict()

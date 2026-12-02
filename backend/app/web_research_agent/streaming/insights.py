@@ -1,81 +1,46 @@
 """
 streaming/insights.py
 =====================
-Helper functions to extract structured insight data from node outputs.
-Used by the formatter to enrich SSE events with granular data.
+Helpers that pull small previews out of node outputs for the live UI.
 """
 
-from typing import List, Dict, Any
+from typing import Any, Dict, List
 from urllib.parse import urlparse
 
 
-def extract_top_results(search_results: list, limit: int = 5) -> List[Dict[str, str]]:
-    """Extract preview data from search results for the frontend."""
-    previews = []
-    for r in search_results[-limit:]:  # Most recent results
-        previews.append({
-            "title": getattr(r, "title", ""),
-            "url": getattr(r, "url", ""),
-            "snippet": getattr(r, "snippet", "")[:120],
-        })
-    return previews
+def extract_top_results(search_results: list, limit: int = 5) -> List[Dict[str, Any]]:
+    """Best-ranked hits first, across all queries of the round."""
+    ranked = sorted(search_results, key=lambda r: (getattr(r, "rank", 0), getattr(r, "query_idx", 0)))
+    return [{
+        "title": getattr(r, "title", ""),
+        "url": getattr(r, "url", ""),
+        "snippet": (getattr(r, "snippet", "") or "")[:160],
+        "kind": getattr(r, "kind", "web"),
+        "provider": getattr(r, "provider", ""),
+    } for r in ranked[:limit]]
 
 
-def extract_new_domains(sources: List[str]) -> List[str]:
-    """Extract unique domain names from source URLs."""
+def extract_new_domains(urls: List[str]) -> List[str]:
     domains = set()
-    for url in sources:
+    for url in urls:
         try:
-            domain = urlparse(url).netloc.replace("www.", "")
-            if domain:
-                domains.add(domain)
-        except Exception:
-            pass
+            host = urlparse(url).netloc.lower()
+        except ValueError:
+            continue
+        if host:
+            domains.add(host.removeprefix("www."))
     return sorted(domains)
 
 
-def extract_page_previews(page_contents: list) -> List[Dict[str, Any]]:
-    """Extract preview data from fetched pages."""
-    previews = []
-    for p in page_contents:
-        previews.append({
-            "title": getattr(p, "title", ""),
-            "url": getattr(p, "url", ""),
-            "word_count": getattr(p, "word_count", 0),
-        })
-    return previews
-
-
-def compute_total_words(page_contents: list) -> int:
-    """Sum up total words collected across all pages."""
-    return sum(getattr(p, "word_count", 0) for p in page_contents)
-
-
-def parse_analysis_parts(analysis_text: str) -> Dict[str, str]:
-    """Parse SYNTHESIS/GAPS/DECISION from analysis output."""
-    parts = {"synthesis": "", "gaps": "", "decision": ""}
-
-    if "SYNTHESIS:" in analysis_text:
-        after = analysis_text.split("SYNTHESIS:", 1)[1]
-        parts["synthesis"] = after.split("GAPS:")[0].strip()[:300] if "GAPS:" in after else after.strip()[:300]
-
-    if "GAPS:" in analysis_text:
-        after = analysis_text.split("GAPS:", 1)[1]
-        parts["gaps"] = after.split("DECISION:")[0].strip()[:200] if "DECISION:" in after else after.strip()[:200]
-
-    if "DECISION:" in analysis_text:
-        parts["decision"] = analysis_text.split("DECISION:", 1)[1].strip()[:50]
-
-    return parts
-
-
 def detect_report_sections(report: str) -> List[str]:
-    """Extract markdown section headers from the report."""
-    sections = []
+    """Markdown headings (# and ##) of the report, outside code fences."""
+    sections, in_fence = [], False
     for line in report.splitlines():
-        line = line.strip()
-        if line.startswith("## "):
-            sections.append(line[3:].strip())
-        elif line.startswith("# "):
-            sections.append(line[2:].strip())
+        s = line.strip()
+        if s.startswith("```"):
+            in_fence = not in_fence
+        elif not in_fence and s.startswith("## "):
+            sections.append(s[3:].strip())
+        elif not in_fence and s.startswith("# "):
+            sections.append(s[2:].strip())
     return sections

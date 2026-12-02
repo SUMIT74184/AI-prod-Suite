@@ -2,8 +2,9 @@
 
 import { apiError, apiFetch } from '@/lib/api'
 import {
-  FINAL_EVENTS, type BlockDef, type Definition, type HookInfo, type Issue, type Run, type RunEvent, type RunSummary,
-  type ScheduleInfo, type SecretInfo, type StepRun, type TableInfo, type TableRow, type Workflow, type WorkflowSummary,
+  FINAL_EVENTS, type BlockDef, type Definition, type HookInfo, type Issue, type Run, type RunEvent, type RunStatus,
+  type RunSummary, type ScheduleInfo, type SecretInfo, type StepRun, type TableInfo, type TableRow, type Workflow,
+  type WorkflowSummary, type WorkspaceRun,
 } from './types'
 
 /** A failed call: the backend's message, and for 422s the per-step problems. */
@@ -43,7 +44,7 @@ const requestKey = () =>
 export const workflowsApi = {
   blocks: () => call<BlockDef[]>('/api/py/workflow-blocks'),
 
-  list: () => call<{ items: WorkflowSummary[]; can_edit: boolean }>('/api/py/workflows'),
+  list: (status?: WorkflowSummary['status']) => call<{ items: WorkflowSummary[]; can_edit: boolean }>(`/api/py/workflows${status ? `?status=${status}` : ''}`),
   get: (id: string) => call<Workflow>(`/api/py/workflows/${id}`),
   create: (name: string, definition: Definition) =>
     call<Workflow>('/api/py/workflows', { method: 'POST', body: json({ name, definition }) }),
@@ -61,6 +62,12 @@ export const workflowsApi = {
       method: 'POST', body: json(body), headers: { 'Idempotency-Key': requestKey() },
     }),
   runs: (id: string, limit = 15) => call<{ items: RunSummary[]; next_cursor: string | null }>(`/api/py/workflows/${id}/runs?limit=${limit}`),
+  /** Newest runs across all the workspace's workflows. */
+  recentRuns: (limit = 20, statuses: RunStatus[] = []) => {
+    const q = new URLSearchParams({ limit: String(limit) })
+    statuses.forEach(s => q.append('status', s))
+    return call<{ items: WorkspaceRun[] }>(`/api/py/workflow-runs?${q}`)
+  },
   run: (runId: string) => call<Run>(`/api/py/workflow-runs/${runId}`),
   step: (runId: string, nodeId: string) => call<StepRun>(`/api/py/workflow-runs/${runId}/steps/${encodeURIComponent(nodeId)}`),
   cancel: (runId: string) => call<{ status: string }>(`/api/py/workflow-runs/${runId}/cancel`, { method: 'POST' }),

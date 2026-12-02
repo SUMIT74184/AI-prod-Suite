@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy import func, insert, select, update
 
+from app.core import llm_routing
 from app.code_review_agent.runner import stream_review
 from app.core.db import transaction
 from app.core.schema import audit_events, pr_reviews
@@ -135,7 +136,10 @@ def run_review(review_id: str) -> None:
              error="No reviewable changes (only removed, binary, generated or very large files).")
         return
 
-    result = _review(review_input.text, f"{repo}#{number}", cancel)
+    # The PR's workspace's model and key (Settings -> AI models); a workspace with none fails the
+    # review with the reason, which the GitHub page shows
+    with llm_routing.scope(str(row["workspace_id"]), "code-reviewer"):
+        result = _review(review_input.text, f"{repo}#{number}", cancel)
     if cancel.is_set() or result is None:
         return  # superseded, cancelled, or the row was already updated
 

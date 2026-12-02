@@ -3,7 +3,9 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Menu, X } from 'lucide-react'
+import { useUser } from '@clerk/nextjs'
 import { cn } from '@/lib/utils'
+import { AuthActions } from './auth-actions'
 
 const NAV = [
   { label: 'Agents', href: '/#agents' },
@@ -16,8 +18,8 @@ const NAV = [
 export function Logo({ className }: { className?: string }) {
   return (
     <Link href="/" className={cn('flex items-center gap-2.5 transition-opacity hover:opacity-80', className)}>
-      <img src="/logo.svg" alt="" className="h-7 w-7 rounded-md" />
-      <span className="text-[15px] font-medium tracking-[-0.01em] text-white">ProdSuite</span>
+      <img src="/logo.svg?v=3" alt="" width={32} height={32} className="h-8 w-8 [image-rendering:pixelated]" />
+      <img src="/wordmark.svg?v=3" alt="ProdSuite" width={126} height={23} className="h-auto w-[126px] [image-rendering:pixelated]" />
     </Link>
   )
 }
@@ -37,39 +39,29 @@ export function SiteNav() {
     <header className={cn('fixed inset-x-0 top-0 z-50 border-b transition-colors duration-200', scrolled || open ? 'border-white/[0.06] bg-[#0a0a0a]/90 backdrop-blur-md' : 'border-transparent')}>
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-6">
         <Logo />
-        <nav className="hidden items-center gap-1 md:flex">
+        <nav className="hidden items-center gap-1 lg:flex">
           {NAV.map(n => (
             <Link key={n.label} href={n.href} className="rounded-md px-3 py-1.5 text-[13.5px] text-gray-400 transition-colors hover:text-white">
               {n.label}
             </Link>
           ))}
         </nav>
-        <div className="hidden items-center gap-2 md:flex">
-          <Link href="/sign-in" className="rounded-md px-3 py-1.5 text-[13.5px] text-gray-400 transition-colors hover:text-white">
-            Sign in
-          </Link>
-          <Link href="/sign-up" className="inline-flex h-8 items-center rounded-md bg-white px-3.5 text-[13.5px] font-medium text-black transition-colors hover:bg-neutral-200">
-            Get started
-          </Link>
+        <div className="hidden items-center gap-2 lg:flex">
+          <AuthActions />
         </div>
-        <button onClick={() => setOpen(o => !o)} className="rounded-lg p-2 text-gray-300 md:hidden" aria-label="Toggle menu" aria-expanded={open}>
+        <button onClick={() => setOpen(o => !o)} className="rounded-lg p-2 text-gray-300 lg:hidden" aria-label="Toggle menu" aria-expanded={open}>
           {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
       </div>
       {open && (
-        <div className="border-t border-white/[0.07] px-4 pb-6 pt-2 md:hidden">
+        <div className="border-t border-white/[0.07] px-4 pb-6 pt-2 lg:hidden">
           {NAV.map(n => (
             <Link key={n.label} href={n.href} onClick={() => setOpen(false)} className="block border-b border-white/[0.05] py-3 text-[15px] text-gray-300">
               {n.label}
             </Link>
           ))}
-          <div className="mt-5 grid grid-cols-2 gap-3">
-            <Link href="/sign-in" className="rounded-md border border-white/[0.12] py-2.5 text-center text-sm text-white">
-              Sign in
-            </Link>
-            <Link href="/sign-up" className="rounded-md bg-white py-2.5 text-center text-sm font-medium text-black">
-              Get started
-            </Link>
+          <div className="mt-5 flex items-center gap-3 [&>a]:flex-1">
+            <AuthActions variant="mobile" onNavigate={() => setOpen(false)} />
           </div>
         </div>
       )}
@@ -85,6 +77,12 @@ const FOOTER_COLS = [
 ]
 
 export function SiteFooter() {
+  const { isLoaded, isSignedIn } = useUser()
+  const columns = FOOTER_COLS.map(col => col.title === 'Account'
+    ? { ...col, links: !isLoaded ? [] : isSignedIn
+      ? [['Open workspace', '/modules'], ['Settings', '/modules/settings']]
+      : col.links }
+    : col)
   return (
     <footer className="border-t border-white/[0.06] bg-[#0a0a0a]">
       <div className="mx-auto max-w-6xl px-6 pb-10 pt-16">
@@ -95,7 +93,7 @@ export function SiteFooter() {
               Specialist AI agents for code review and research.
             </p>
           </div>
-          {FOOTER_COLS.map(col => (
+          {columns.map(col => (
             <div key={col.title}>
               <h4 className="mb-4 text-[13px] font-medium text-gray-300">{col.title}</h4>
               <ul className="space-y-2.5">

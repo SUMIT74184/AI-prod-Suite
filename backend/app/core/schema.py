@@ -237,7 +237,7 @@ workspace_invites = Table(
 # Notifications: one Slack and/or one Discord incoming webhook per workspace
 # ---------------------------------------------------------------------------
 
-NOTIFICATION_KINDS = ("slack", "discord")
+NOTIFICATION_KINDS = ("slack", "discord", "teams", "webhook")
 
 notification_channels = Table(
     "notification_channels", metadata,
@@ -254,7 +254,47 @@ notification_channels = Table(
     Column("last_sent_at", DateTime(timezone=True)),
     Column("last_error", Text),                              # last delivery failure, cleared on success
     UniqueConstraint("workspace_id", "kind"),
-    CheckConstraint("kind IN ('slack', 'discord')", name="kind"),
+    CheckConstraint("kind IN ('slack', 'discord', 'teams', 'webhook')", name="kind"),
+)
+
+# Bring your own key: a workspace's own AI provider keys and which model each module uses.
+# See core/llm_routing.py. Keys are encrypted with SECRETS_ENCRYPTION_KEY and never returned.
+llm_keys = Table(
+    "llm_keys", metadata,
+    _uuid_pk(),
+    Column("workspace_id", UUID(as_uuid=False), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False),
+    Column("provider", Text, nullable=False),                # an id from core/llm_providers.py
+    Column("label", Text, nullable=False),
+    Column("base_url", Text),                                # "custom" provider only
+    Column("key_encrypted", Text, nullable=False),
+    Column("key_hint", Text, nullable=False),                # last 4 characters, for the settings page
+    Column("created_by", Text, ForeignKey("users.id", ondelete="SET NULL")),
+    _created_at(),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    UniqueConstraint("workspace_id", "label"),
+)
+
+# No row: every module uses the included models (the server's keys).
+llm_settings = Table(
+    "llm_settings", metadata,
+    Column("workspace_id", UUID(as_uuid=False), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True),
+    Column("default_choice", JSONB),                         # {"key_id", "model"}; null = included models
+    Column("module_choices", JSONB, nullable=False, server_default=text("'{}'::jsonb")),   # module -> choice
+    Column("fallback_to_platform", Boolean, nullable=False, server_default=text("true")),
+    Column("updated_by", Text, ForeignKey("users.id", ondelete="SET NULL")),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+)
+
+# Owner-set rules for a team workspace ("parental controls"), see core/policy.py.
+# No row means no restrictions.
+workspace_policies = Table(
+    "workspace_policies", metadata,
+    Column("workspace_id", UUID(as_uuid=False), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True),
+    Column("disabled_modules", JSONB, nullable=False, server_default=text("'[]'::jsonb")),   # non-owners can't use them
+    Column("blocked_domains", JSONB, nullable=False, server_default=text("'[]'::jsonb")),    # never searched or read
+    Column("daily_ai_limit", Integer),                     # AI requests per non-owner per 24 h; null = no limit
+    Column("updated_by", Text, ForeignKey("users.id", ondelete="SET NULL")),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
 )
 
 # ---------------------------------------------------------------------------

@@ -1,8 +1,9 @@
 """
 notifications/service.py
 ========================
-Sends workspace events to the Slack and Discord incoming webhooks a workspace
-has saved (see routers/notifications.py).
+Sends workspace events to the Slack, Discord and Microsoft Teams incoming
+webhooks a workspace has saved, or to any HTTPS endpoint as plain JSON (Zapier,
+Make, n8n, your own service). See routers/notifications.py.
 
     notify(workspace_id, "pr_review.completed", Message(...))
 
@@ -10,14 +11,18 @@ notify() never raises and never blocks the caller: delivery happens on a small
 thread pool, and the outcome is recorded on the channel (last_sent_at or
 last_error) so the Settings page can show it.
 
-Only https://hooks.slack.com/services/... and https://discord.com/api/webhooks/...
-URLs are accepted, so a saved URL can't be used to make the server call
-anything else. Text from users or GitHub (PR titles, research queries, names)
+Slack, Discord and Teams URLs must match the provider's webhook format. A
+generic webhook may point anywhere public: its host is resolved before every
+delivery and refused if any address is private, loopback, link-local or
+otherwise not on the public internet, so a saved URL can't be used to reach
+the server's own network. Redirects are never followed. Text from users or GitHub (PR titles, research queries, names)
 is escaped so it can't ping @channel / @everyone or forge links.
 """
 
+import ipaddress
 import logging
 import re
+import socket
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -45,6 +50,11 @@ DEFAULT_EVENTS = ["pr_review.completed", "web_research.completed"]
 
 _SLACK = re.compile(r"^https://hooks\.slack\.com/services/[A-Za-z0-9]+/[A-Za-z0-9]+/[A-Za-z0-9]+$")
 _DISCORD = re.compile(r"^https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/api(?:/v\d+)?/webhooks/\d+/[A-Za-z0-9_-]+$")
+# Teams "Workflows" webhooks (Power Automate), which replaced Office 365 connectors
+_TEAMS = re.compile(r"^https://[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:logic\.azure\.com|environment\.api\.powerplatform\.com)"
+                    r"(?::443)?(?:/powerautomate/automations/direct)?/workflows/[A-Za-z0-9]+/triggers/[A-Za-z0-9_]+"
+                    r"/paths/invoke\?[A-Za-z0-9%=&._~-]+$")
+NAMES = {"slack": "Slack", "discord": "Discord", "teams": "Microsoft Teams", "webhook": "the webhook"}
 
 TIMEOUT_S = 10
 MAX_RETRY_AFTER_S = 5
@@ -63,11 +73,59 @@ def _run_in_background(fn, *args) -> None:
 # ---------------------------------------------------------------------------
 
 def detect_kind(url: str) -> Optional[str]:
+    """The chat app a webhook URL belongs to; None for anything else."""
     if _SLACK.match(url):
         return "slack"
     if _DISCORD.match(url):
         return "discord"
+    if _TEAMS.match(url):
+        return "teams"
     return None
+
+
+def _resolve(host: str, port: int) -> List[str]:
+    """Tests replace this."""
+    return [info[4][0] for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
+
+
+def check_public_url(url: str) -> Optional[str]:
+    """None if `url` is an https URL whose host only resolves to public addresses, else why not."""
+    if len(url) > 500:
+        return "The URL is too long."
+    try:
+        parts = urlsplit(url)
+        port = parts.port or 443
+    except ValueError:
+        return "That isn't a valid URL."
+    if parts.scheme != "https" or not parts.hostname:
+        return "The URL must start with https://"
+    if parts.username or parts.password:
+        return "Put credentials in the URL's path or query, not before the host."
+    try:
+        addresses = _resolve(parts.hostname, port)
+    except (socket.gaierror, UnicodeError, OSError):
+        return f"Couldn't find {parts.hostname}. Check the address."
+    if not addresses:
+        return f"Couldn't find {parts.hostname}. Check the address."
+    for a in addresses:
+        ip = ipaddress.ip_address(a.split("%", 1)[0])
+        if not ip.is_global or ip.is_multicast:
+            return "The URL points to a private or local network address, which isn't allowed."
+    return None
+
+
+def valid_for(kind: str, url: str) -> Optional[str]:
+    """None if `url` can be saved as a `kind` channel, else a message for the person."""
+    detected = detect_kind(url)
+    if kind == "webhook":
+        if detected:
+            return f"That's a {NAMES[detected]} webhook URL; add it under {NAMES[detected]} instead."
+        return check_public_url(url)
+    if detected == kind:
+        return None
+    if detected:
+        return f"That's a {NAMES[detected]} webhook URL; add it under {NAMES[detected]} instead."
+    return f"That isn't a {NAMES[kind]} incoming webhook URL."
 
 
 def url_hint(url: str) -> str:
@@ -87,6 +145,7 @@ class Message:
     url: Optional[str] = None
     fields: List[Tuple[str, str]] = field(default_factory=list)
     tone: str = "info"
+    event: str = "test"
 
 
 def _slack_escape(s: str) -> str:
@@ -124,6 +183,37 @@ def discord_payload(msg: Message) -> dict:
     return {"username": config.SITE_NAME[:80], "embeds": [embed], "allowed_mentions": {"parse": []}}
 
 
+def _teams_text(s: str) -> str:
+    # Teams cards render Markdown links; break "[text](url)" so names and titles can't forge one
+    return str(s).replace("](", "] (")
+
+
+def teams_payload(msg: Message) -> dict:
+    body: List[dict] = [{"type": "TextBlock", "text": _teams_text(_clip(msg.title, 200)), "weight": "Bolder",
+                         "size": "Medium", "wrap": True}]
+    if msg.text:
+        body.append({"type": "TextBlock", "text": _teams_text(_clip(msg.text, 1500)), "wrap": True})
+    if msg.fields:
+        body.append({"type": "FactSet", "facts": [{"title": _teams_text(_clip(k, 100)), "value": _teams_text(_clip(v, 200))}
+                                                  for k, v in msg.fields[:10]]})
+    card = {"$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "type": "AdaptiveCard",
+            "version": "1.4", "body": body}
+    if msg.url:
+        card["actions"] = [{"type": "Action.OpenUrl", "title": "Open", "url": msg.url}]
+    return {"type": "message",
+            "attachments": [{"contentType": "application/vnd.microsoft.card.adaptive", "contentUrl": None, "content": card}]}
+
+
+def webhook_payload(msg: Message) -> dict:
+    """Plain JSON for automation tools."""
+    return {"source": config.SITE_NAME, "event": msg.event, "title": msg.title, "text": msg.text, "url": msg.url,
+            "tone": msg.tone, "fields": {k: v for k, v in msg.fields},
+            "sent_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+
+
+PAYLOADS = {"slack": slack_payload, "discord": discord_payload, "teams": teams_payload, "webhook": webhook_payload}
+
+
 # ---------------------------------------------------------------------------
 # Delivery
 # ---------------------------------------------------------------------------
@@ -134,10 +224,13 @@ def _post(url: str, payload: dict) -> httpx.Response:
 
 def send(kind: str, url: str, msg: Message) -> Optional[str]:
     """Deliver one message. Returns None on success, or a short reason a person can act on."""
-    if detect_kind(url) != kind:
-        return "The saved webhook URL is not valid. Paste it again."
-    payload = slack_payload(msg) if kind == "slack" else discord_payload(msg)
-    name = "Slack" if kind == "slack" else "Discord"
+    # Checked again on every send: a generic webhook's DNS may have changed since it was saved
+    problem = valid_for(kind, url)
+    if problem:
+        return problem if kind == "webhook" else "The saved webhook URL is not valid. Paste it again."
+    payload = PAYLOADS[kind](msg)
+    name = NAMES[kind]
+    Name = name[0].upper() + name[1:]
     for attempt in (1, 2):
         try:
             res = _post(url, payload)
@@ -156,13 +249,16 @@ def send(kind: str, url: str, msg: Message) -> Optional[str]:
             if wait <= MAX_RETRY_AFTER_S:
                 time.sleep(max(wait, 0.1))
                 continue
-            return f"{name} is rate limiting this webhook. Try again later."
+            return f"{Name} is rate limiting this webhook. Try again later."
         if res.status_code >= 500 and attempt == 1:
             continue
         if res.status_code in (401, 403, 404, 410):
-            return f"{name} rejected the webhook URL ({res.status_code}). It may have been deleted; paste a new one."
-        return f"{name} answered {res.status_code}: {_clip(res.text.strip(), 160) or 'no details'}"
-    return f"{name} didn't accept the message."
+            return f"{Name} rejected the webhook URL ({res.status_code}). It may have been deleted; paste a new one."
+        if kind == "webhook":
+            # Don't echo a third-party server's response body back to the page
+            return f"The webhook answered {res.status_code}."
+        return f"{Name} answered {res.status_code}: {_clip(res.text.strip(), 160) or 'no details'}"
+    return f"{Name} didn't accept the message."
 
 
 def _record(channel_id: str, error: Optional[str]) -> None:
@@ -208,6 +304,7 @@ def notify(workspace_id: str, event: str, msg: Message) -> None:
         return
     if not crypto.is_configured():
         return
+    msg.event = event
     try:
         _run_in_background(_deliver, str(workspace_id), event, msg)
     except Exception:

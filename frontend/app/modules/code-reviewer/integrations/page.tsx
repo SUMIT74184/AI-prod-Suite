@@ -9,6 +9,7 @@ import {
   Zap, Wrench, Code2, Bug, CheckCircle2,
   Activity, GitBranch, ArrowLeft, Search, Download
 } from 'lucide-react'
+import { BrandIcon } from '@/components/brand-icons'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { ModuleHeader, EmptyState, MonoLabel, ui } from '@/components/workspace/kit'
@@ -334,7 +335,7 @@ function GitIntegrationsContent() {
   ];
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#0a0a0a]">
+    <div className="flex h-full flex-col overflow-hidden bg-[var(--ws-surface-0a0a0a)]">
       <ModuleHeader
         index="M.02"
         section="Engineering · Integrations"
@@ -342,7 +343,7 @@ function GitIntegrationsContent() {
         accent="Scanner"
         description="Scan entire GitHub or GitLab repositories for vulnerabilities"
         leading={
-          <Link href="/modules/code-reviewer" className={cn(ui.iconBtn, 'border border-white/[0.08]')} aria-label="Back to Code Reviewer">
+          <Link href="/modules/code-reviewer" className={cn(ui.iconBtn, 'border border-[var(--ws-line)]/[0.08]')} aria-label="Back to Code Reviewer">
             <ArrowLeft className="h-4 w-4" />
           </Link>
         }
@@ -350,24 +351,24 @@ function GitIntegrationsContent() {
 
       <div className="flex flex-1 overflow-hidden">
         {/* LEFT PANEL: Input & Repositories */}
-        <div className="flex w-1/3 min-w-[300px] flex-col overflow-hidden border-r border-white/[0.06]">
+        <div className="flex w-1/3 min-w-[300px] flex-col overflow-hidden border-r border-[var(--ws-line)]/[0.06]">
           {!isConnected ? (
             <div className="relative flex h-full flex-col justify-center p-8 animate-in fade-in">
               <div className="lab-grid-bg lab-grid-fade pointer-events-none absolute inset-0 opacity-50" />
               <div className="relative">
-                <span className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-black/60 shadow-[0_0_40px_-8px_rgba(255,122,23,0.45)]">
-                  <GitBranch className="h-5 w-5 text-[#ffc285]" strokeWidth={1.5} />
+                <span className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--ws-line)]/10 bg-[var(--ws-surface-070708)]/60 shadow-[0_0_40px_-8px_rgba(var(--ws-accent-rgb),0.45)]">
+                  <BrandIcon brand="github" className="h-6 w-6 text-[var(--ws-ink)]" />
                 </span>
                 <MonoLabel index="01">Connect</MonoLabel>
-                <h2 className="mt-2 text-[24px] tracking-[-0.02em] text-white">
-                  Connect <span className="text-[#ffc285]">GitHub</span>
+                <h2 className="mt-2 text-[24px] tracking-[-0.02em] text-[var(--ws-ink)]">
+                  Connect <span className="text-[var(--ws-accent-soft)]">GitHub</span>
                 </h2>
                 <p className="mb-8 mt-2 text-[13.5px] leading-relaxed text-gray-500">
                   Authenticate to securely review your private and public repositories. We only request read access.
                 </p>
 
                 <label className="mb-2 flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-gray-400">
-                  <Lock className="h-3 w-3 text-[#ffc285]" /> Personal Access Token
+                  <Lock className="h-3 w-3 text-[var(--ws-accent-soft)]" /> Personal Access Token
                 </label>
                 <input
                   type="password"
@@ -381,14 +382,14 @@ function GitIntegrationsContent() {
                   disabled={isFetchingRepos || !githubToken.trim()}
                   className={cn(ui.btnPrimary, 'h-11 w-full')}
                 >
-                  {isFetchingRepos ? <Loader2 className="h-4 w-4 animate-spin" /> : <GitBranch className="h-4 w-4" />}
+                  {isFetchingRepos ? <Loader2 className="h-4 w-4 animate-spin" /> : <BrandIcon brand="github" mono className="h-4 w-4" />}
                   Connect Account
                 </button>
               </div>
             </div>
           ) : (
             <div className="flex h-full flex-col overflow-hidden animate-in fade-in">
-              <div className="space-y-3 border-b border-white/[0.06] p-5">
+              <div className="space-y-3 border-b border-[var(--ws-line)]/[0.06] p-5">
                 <div className="flex items-center justify-between">
                   <MonoLabel index="01">Your repositories · {repos.length}</MonoLabel>
                   <button onClick={() => setIsConnected(false)} className="font-mono text-[10.5px] uppercase tracking-wider text-gray-500 transition-colors hover:text-red-300">
@@ -401,7 +402,7 @@ function GitIntegrationsContent() {
                     placeholder="Search repositories..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="flex-1 bg-transparent text-[13.5px] text-white placeholder-gray-600 outline-none"
+                    className="flex-1 bg-transparent text-[13.5px] text-[var(--ws-ink)] placeholder-gray-600 outline-none"
                   />
                 </div>
               </div>
@@ -415,23 +416,23 @@ function GitIntegrationsContent() {
                       onClick={() => setSelectedRepo(repo)}
                       className={cn(
                         'relative flex w-full flex-col gap-2 overflow-hidden rounded-xl border p-3.5 text-left transition-all',
-                        selected ? 'border-[#ff7a17]/40 bg-[#ff7a17]/[0.06]' : 'border-white/[0.06] bg-white/[0.02] hover:border-white/15'
+                        selected ? 'border-[var(--ws-accent)]/40 bg-[var(--ws-accent)]/[0.06]' : 'border-[var(--ws-line)]/[0.06] bg-[var(--ws-overlay)]/[0.02] hover:border-[var(--ws-line)]/15'
                       )}
                     >
-                      {selected && <span className="absolute inset-y-0 left-0 w-[2px] bg-[#ff7a17]" />}
+                      {selected && <span className="absolute inset-y-0 left-0 w-[2px] bg-[var(--ws-accent)]" />}
                       <div className="flex items-center gap-2">
-                        <Code2 className={cn('h-4 w-4 shrink-0', selected ? 'text-[#ffc285]' : 'text-gray-500')} />
-                        <span className={cn('truncate text-[13.5px]', selected ? 'text-white' : 'text-gray-300')}>
+                        <Code2 className={cn('h-4 w-4 shrink-0', selected ? 'text-[var(--ws-accent-soft)]' : 'text-gray-500')} />
+                        <span className={cn('truncate text-[13.5px]', selected ? 'text-[var(--ws-ink)]' : 'text-gray-300')}>
                           {repo.full_name}
                         </span>
                       </div>
                       <div className="flex items-center gap-3 font-mono text-[10.5px] text-gray-500">
                         <span className="flex items-center gap-1.5">
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#ffc285]" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-[var(--ws-accent-soft)]" />
                           {repo.language || 'Mixed'}
                         </span>
                         <span className="flex items-center gap-1"><Star className="h-3 w-3" /> {repo.stargazers_count}</span>
-                        {repo.private && <span className="rounded-full border border-white/10 px-1.5 py-px uppercase tracking-wider text-gray-400">Private</span>}
+                        {repo.private && <span className="rounded-full border border-[var(--ws-line)]/10 px-1.5 py-px uppercase tracking-wider text-gray-400">Private</span>}
                       </div>
                     </button>
                   )
@@ -441,13 +442,13 @@ function GitIntegrationsContent() {
                 )}
               </div>
 
-              <div className="border-t border-white/[0.06] p-5">
+              <div className="border-t border-[var(--ws-line)]/[0.06] p-5">
                 <button
                   onClick={handleReview}
                   disabled={isStreaming || !selectedRepo}
                   className={cn(ui.btnPrimary, 'relative h-11 w-full overflow-hidden text-[14px]')}
                 >
-                  {isStreaming && <span className="lab-beam pointer-events-none absolute inset-y-0 w-1/4 bg-gradient-to-r from-transparent via-[#ff7a17]/25 to-transparent" />}
+                  {isStreaming && <span className="lab-beam pointer-events-none absolute inset-y-0 w-1/4 bg-gradient-to-r from-transparent via-[var(--ws-accent)]/25 to-transparent" />}
                   {isStreaming ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -466,7 +467,7 @@ function GitIntegrationsContent() {
         </div>
 
         {/* RIGHT PANEL: AI Review Dashboard */}
-        <div className="relative flex min-w-0 flex-1 flex-col bg-[#070708]">
+        <div className="relative flex min-w-0 flex-1 flex-col bg-[var(--ws-surface-070708)]">
           {/* Progress Tracker (Visible when streaming) */}
           {(isStreaming || (reviewResult && currentStep !== 'complete' && currentStep !== '')) && (
             <PipelineTracker steps={steps} currentStep={currentStep} message={stepMessage} />
@@ -482,11 +483,11 @@ function GitIntegrationsContent() {
           ) : reviewResult && (
             <div className="flex flex-1 flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-500">
               {/* Dashboard Header / Scorecard */}
-              <div className="space-y-5 border-b border-white/[0.06] px-6 py-5">
+              <div className="space-y-5 border-b border-[var(--ws-line)]/[0.06] px-6 py-5">
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <MonoLabel index="02">Repository health report</MonoLabel>
-                    <h2 className="mt-1.5 truncate text-[19px] tracking-tight text-white">
+                    <h2 className="mt-1.5 truncate text-[19px] tracking-tight text-[var(--ws-ink)]">
                       {selectedRepo?.full_name || 'Repository'}
                     </h2>
                     <div className="mt-2">
@@ -513,7 +514,7 @@ function GitIntegrationsContent() {
                 </div>
               </div>
 
-              <div className="border-b border-white/[0.06] px-6 py-2.5">
+              <div className="border-b border-[var(--ws-line)]/[0.06] px-6 py-2.5">
                 <SegmentTabs
                   value={activeView}
                   onChange={setActiveView}
@@ -532,7 +533,7 @@ function GitIntegrationsContent() {
                 {activeView === 'overview' && (
                   <div className="space-y-5 animate-in fade-in">
                     {reviewResult.explanation ? (
-                      <div className="rounded-2xl border border-[#ff7a17]/20 bg-gradient-to-br from-[#ff7a17]/[0.07] via-transparent to-transparent p-5">
+                      <div className="rounded-2xl border border-[var(--ws-accent)]/20 bg-gradient-to-br from-[var(--ws-accent)]/[0.07] via-transparent to-transparent p-5">
                         <MonoLabel index="◆" className="mb-3">Repo synthesis</MonoLabel>
                         <p className="text-[14px] leading-relaxed text-gray-200">{reviewResult.explanation}</p>
                       </div>
@@ -541,7 +542,7 @@ function GitIntegrationsContent() {
                     )}
 
                     {reviewResult.complexity && (
-                      <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-5">
+                      <div className="rounded-2xl border border-[var(--ws-line)]/[0.07] bg-[var(--ws-overlay)]/[0.02] p-5">
                         <MonoLabel index="◆" className="mb-3">
                           <Zap className="h-3 w-3 text-[#c4b5fd]" /> Architecture complexity
                         </MonoLabel>
@@ -583,8 +584,8 @@ function GitIntegrationsContent() {
                     {reviewResult.refactoring?.length > 0 ? (
                       <ol className="space-y-2">
                         {reviewResult.refactoring.map((imp, idx) => (
-                          <li key={idx} className="flex gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5">
-                            <span className="font-mono text-[11px] text-[#ff7a17]">{String(idx + 1).padStart(2, '0')}</span>
+                          <li key={idx} className="flex gap-3 rounded-xl border border-[var(--ws-line)]/[0.07] bg-[var(--ws-overlay)]/[0.02] p-3.5">
+                            <span className="font-mono text-[11px] text-[var(--ws-accent-soft)]">{String(idx + 1).padStart(2, '0')}</span>
                             <p className="text-[13.5px] leading-relaxed text-gray-300">{imp}</p>
                           </li>
                         ))}
@@ -606,8 +607,8 @@ function GitIntegrationsContent() {
 export default function GitIntegrationsPage() {
   return (
     <Suspense fallback={
-      <div className="flex h-full items-center justify-center bg-[#0a0a0a]">
-        <Loader2 className="h-5 w-5 animate-spin text-[#ffc285]" />
+      <div className="flex h-full items-center justify-center bg-[var(--ws-surface-0a0a0a)]">
+        <Loader2 className="h-5 w-5 animate-spin text-[var(--ws-accent-soft)]" />
       </div>
     }>
       <GitIntegrationsContent />

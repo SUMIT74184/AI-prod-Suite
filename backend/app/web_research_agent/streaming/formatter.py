@@ -1,92 +1,83 @@
 """
 streaming/formatter.py
 ======================
-Enhanced SSE event formatter that produces rich insight payloads
-for each LangGraph node completion.
+Turns graph events into the SSE payloads the frontend renders.
 
-Each event includes:
-  - status:  node name (for step tracking)
-  - message: human-readable progress text
-  - data:    rich insight payload with granular details
+Every event is {"status": ..., "message": ..., "data": {...}}:
+    plan | search | read | analyze | write_report   — a node finished
+    progress                                         — live progress inside a node
+    report_delta                                     — a piece of the report being written
+    complete                                         — final result (built in runner.py)
 """
 
-from typing import Dict, Any
+from typing import Any, Dict
 
+from app.web_research_agent.modes import get_mode
 from app.web_research_agent.streaming.insights import (
-    extract_top_results,
-    extract_new_domains,
-    extract_page_previews,
-    compute_total_words,
-    parse_analysis_parts,
-    detect_report_sections,
+    detect_report_sections, extract_new_domains, extract_top_results,
 )
 
-
-# Human-readable messages for each node
 _NODE_MESSAGES = {
-    "plan":         "Planning research strategy…",
-    "search":       "Searching the web…",
-    "read":         "Reading and extracting content…",
-    "analyze":      "Analyzing gathered information…",
-    "write_report": "Writing the research report…",
+    "plan": "Research plan ready",
+    "search": "Search round complete",
+    "read": "Pages read",
+    "analyze": "Evidence analysed",
+    "write_report": "Report written",
 }
 
 
-def format_stream_event(node_name: str, node_output: dict) -> Dict[str, Any]:
-    """
-    Convert a raw LangGraph stream event into an enriched frontend-friendly dict.
-
-    Args:
-        node_name:   The name of the node that just completed.
-        node_output: The partial state dict returned by that node.
-
-    Returns:
-        A dict with "status", "message", and "data" keys containing
-        rich insight data for the frontend to display.
-    """
-    message = _NODE_MESSAGES.get(node_name, f"Running {node_name}…")
+def format_stream_event(node_name: str, out: dict, state: Dict[str, Any] = None) -> Dict[str, Any]:
+    """`out` is the node's partial update; `state` the merged state after it (for round-aware counts)."""
+    state = state or out
     data: Dict[str, Any] = {}
+    message = _NODE_MESSAGES.get(node_name, f"{node_name} finished")
 
     if node_name == "plan":
-        sub_queries = node_output.get("sub_queries", [])
-        data["sub_queries"] = sub_queries
-        data["query_count"] = len(sub_queries)
-        data["research_angles"] = ", ".join(sub_queries[:3]) + ("…" if len(sub_queries) > 3 else "")
+        mode = get_mode(out.get("mode", "general"))
+        data.update(mode=mode.id, mode_label=mode.label, title=out.get("title", ""),
+                    sub_queries=out.get("sub_queries", []), query_count=len(out.get("sub_queries", [])),
+                    seed_urls=out.get("seed_urls", []))
+        message = f"{mode.label}: {len(data['sub_queries'])} search angles planned"
 
     elif node_name == "search":
-        results = node_output.get("search_results", [])
-        sources = node_output.get("sources", [])
-        data["result_count"] = len(results)
-        data["iteration"] = node_output.get("iteration", 1)
-        data["top_results"] = extract_top_results(results, limit=5)
-        data["new_domains"] = extract_new_domains(sources)
-        data["source_count"] = len(sources)
+        round_no = out.get("iteration", 1)
+        results = out.get("search_results", [])
+        this_round = [r for r in results if getattr(r, "round", 1) == round_no]
+        data.update(iteration=round_no, result_count=len(this_round), total_results=len(results),
+                    top_results=extract_top_results(this_round, limit=6),
+                    new_domains=extract_new_domains([r.url for r in this_round]),
+                    providers=out.get("stats", {}).get("providers", {}),
+                    papers=sum(1 for r in this_round if r.kind == "paper"))
+        message = f"Round {round_no}: {len(this_round)} results"
 
     elif node_name == "read":
-        pages = node_output.get("page_contents", [])
-        data["pages_fetched"] = len(pages)
-        data["sources"] = [getattr(p, "url", "") for p in pages]
-        data["page_previews"] = extract_page_previews(pages)
-        data["total_words"] = compute_total_words(pages)
+        sources = out.get("sources", [])
+        round_no = state.get("iteration", 1)
+        new = [s for s in sources if s.round == round_no]
+        data.update(new_sources=[s.card() for s in new], sources=[s.card() for s in sources],
+                    pages_fetched=len(sources), total_words=sum(s.word_count for s in sources))
+        message = f"Read {len(new)} new sources ({len(sources)} total)"
 
     elif node_name == "analyze":
-        analysis = node_output.get("analysis", "")
-        data["needs_more"] = node_output.get("needs_more", False)
-        data["analysis_preview"] = analysis[:200] + "…" if len(analysis) > 200 else analysis
-        # Parse structured parts from the analysis
-        parts = parse_analysis_parts(analysis)
-        data["synthesis"] = parts["synthesis"]
-        data["gaps"] = parts["gaps"]
-        data["confidence"] = "low" if node_output.get("needs_more") else "high"
+        a = out.get("analysis", {}) or {}
+        data.update(needs_more=out.get("needs_more", False), synthesis=a.get("synthesis", ""),
+                    key_points=a.get("key_points", []), contradictions=a.get("contradictions", []),
+                    gaps=a.get("gaps", []), follow_up_queries=a.get("follow_up_queries", []),
+                    confidence=a.get("confidence", ""),
+                    suggested_questions=out.get("suggested_questions", []))
+        message = ("Gaps found — searching again" if data["needs_more"] else "Enough evidence — writing report")
 
     elif node_name == "write_report":
-        report = node_output.get("report", "")
-        data["report_length"] = len(report)
-        data["sections"] = detect_report_sections(report)
-        data["report_preview"] = report[:400] + "…" if len(report) > 400 else report
+        report = out.get("report", "")
+        data.update(report_length=len(report), sections=detect_report_sections(report),
+                    cited=out.get("stats", {}).get("cited_sources"))
 
-    return {
-        "status": node_name,
-        "message": message,
-        "data": data,
-    }
+    if out.get("warnings") and out.get("warnings") != (state.get("_prev_warnings") or []):
+        data["warnings"] = out["warnings"]
+    return {"status": node_name, "message": message, "data": data}
+
+
+def format_custom_event(event: Dict[str, Any]) -> Dict[str, Any]:
+    if event.get("stage") == "report_delta":
+        return {"status": "report_delta", "message": "", "data": {"text": event.get("text", "")}}
+    return {"status": "progress", "message": event.get("message", ""), "data": event}

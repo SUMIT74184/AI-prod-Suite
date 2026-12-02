@@ -41,6 +41,7 @@ from pydantic import BaseModel
 
 from app.code_review_agent.runner import run_review, stream_review
 from app.services.git_fetcher import GitFetcher, validate_repo_url
+from app.core import llm_routing
 from app.core.auth import AuthContext, audit, require_role
 from app.core.database import claim_or_404, save_exchange
 
@@ -159,7 +160,8 @@ def run_code_review(request: CodeReviewRequest,
     logger.info("Code review requested (%d chars)", len(request.code))
     audit(ctx, "code_review.run", details={"chars": len(request.code), "source": "run"})
 
-    final_state = run_review(request.code, repo_name="web-ui-snippet")
+    with llm_routing.scope(ctx.workspace_id, "code-reviewer"):
+        final_state = run_review(request.code, repo_name="web-ui-snippet")
     if final_state.get("error") or final_state.get("status") != "complete":
         # Don't report a failed run as a clean review with a score of 100
         raise HTTPException(status_code=502, detail=final_state.get("error") or "The review did not finish.")
@@ -200,6 +202,7 @@ def create_review_job(req: ReviewJobRequest, ctx: AuthContext = Depends(require_
             detail=f"Code is {size // 1000} KB; the limit is {MAX_SNIPPET_BYTES // 1000} KB. Review a smaller part.",
         )
 
+    llm_routing.resolve(ctx.workspace_id, "code-reviewer")   # 409 now if the workspace has no model
     if req.session_id:
         claim_or_404(ctx, req.session_id, "Snippet Review", req.module)
     job_id = _store_job(req, ctx)
@@ -245,11 +248,13 @@ def stream_code_review(job_id: str, request: Request,
         def worker():
             try:
                 final_result_data = {}
-                for update in stream_review(code, repo_name="web-ui-snippet", cancel=cancel):
-                    if update.get("status") == "complete" and "data" in update:
-                        final_result_data = update["data"]
-                    json_str = json.dumps(update)
-                    q.put(f"data: {json_str}\n\n")
+                # The workspace's model and key, for the LLM calls on this thread
+                with llm_routing.scope(ctx.workspace_id, "code-reviewer"):
+                    for update in stream_review(code, repo_name="web-ui-snippet", cancel=cancel):
+                        if update.get("status") == "complete" and "data" in update:
+                            final_result_data = update["data"]
+                        json_str = json.dumps(update)
+                        q.put(f"data: {json_str}\n\n")
 
                 if session_id and final_result_data:
                     try:
@@ -314,6 +319,7 @@ def create_repo_review_job(req: RepoJobRequest, ctx: AuthContext = Depends(requi
         req.url = validate_repo_url(req.url)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    llm_routing.resolve(ctx.workspace_id, "code-reviewer")   # 409 now if the workspace has no model
     if req.session_id:
         claim_or_404(ctx, req.session_id, f"Repo: {req.url.rstrip('/').split('/')[-1]}", req.module)
     job_id = _store_job(req, ctx)
@@ -385,10 +391,11 @@ def stream_repo_review(job_id: str, request: Request,
                     code_context += f"--- FILE: {file['filepath']} ---\n{file['content']}\n\n"
                     
                 final_result_data = {}
-                for update in stream_review(code_context, repo_name=url, cancel=cancel):
-                    if update.get("status") == "complete" and "data" in update:
-                        final_result_data = update["data"]
-                    q.put(f"data: {json.dumps(update)}\n\n")
+                with llm_routing.scope(ctx.workspace_id, "code-reviewer"):
+                    for update in stream_review(code_context, repo_name=url, cancel=cancel):
+                        if update.get("status") == "complete" and "data" in update:
+                            final_result_data = update["data"]
+                        q.put(f"data: {json.dumps(update)}\n\n")
                     
                 if session_id and final_result_data:
                     try:

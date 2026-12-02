@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowLeft, ExternalLink, GitPullRequest, Loader2, RefreshCw, Unlink } from 'lucide-react'
+import { BrandIcon } from '@/components/brand-icons'
 import { cn } from '@/lib/utils'
 import { ModuleHeader, MonoLabel, StatusDot, ui } from '@/components/workspace/kit'
 import { apiError, apiFetch } from '@/lib/api'
@@ -46,15 +47,6 @@ interface Status {
   encryption_ready: boolean
   installations: Installation[]
   reviews: PrReview[]
-}
-
-// lucide-react 1.x has no brand logos, so the GitHub mark is drawn here
-function GithubMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden className={className}>
-      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
-    </svg>
-  )
 }
 
 const STATUS_LABEL: Record<PrReview['status'], string> = {
@@ -166,7 +158,7 @@ function GitHubReviewsContent() {
   }
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#0a0a0a]">
+    <div className="flex h-full flex-col overflow-hidden bg-[var(--ws-surface-0a0a0a)]">
       <ModuleHeader
         index="M.02"
         section="Engineering · Pull requests"
@@ -174,7 +166,7 @@ function GitHubReviewsContent() {
         accent="reviews"
         description="Every pull request gets reviewed automatically, with comments on the lines that matter"
         leading={
-          <Link href="/modules/code-reviewer" className={cn(ui.iconBtn, 'border border-white/[0.08]')} aria-label="Back to Code Reviewer">
+          <Link href="/modules/code-reviewer" className={cn(ui.iconBtn, 'border border-[var(--ws-line)]/[0.08]')} aria-label="Back to Code Reviewer">
             <ArrowLeft className="h-4 w-4" />
           </Link>
         }
@@ -210,7 +202,7 @@ function GitHubReviewsContent() {
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button onClick={() => connect('install')} disabled={!!busy} className={ui.btnPrimary}>
-                      {busy === 'install' || busy === 'link' ? <Loader2 className="h-4 w-4 animate-spin" /> : <GithubMark className="h-4 w-4" />}
+                      {busy === 'install' || busy === 'link' ? <Loader2 className="h-4 w-4 animate-spin" /> : <BrandIcon brand="github" mono className="h-4 w-4" />}
                       Install on GitHub
                     </button>
                     <button onClick={() => connect('authorize')} disabled={!!busy} className={ui.btnOutline} title="Use this if the app is already installed on your account or organization">
@@ -221,12 +213,12 @@ function GitHubReviewsContent() {
                 </div>
 
                 {status.installations.length > 0 ? (
-                  <ul className="mt-5 divide-y divide-white/[0.06] rounded-xl border border-white/[0.06]">
+                  <ul className="mt-5 divide-y divide-[var(--ws-line)]/[0.06] rounded-xl border border-[var(--ws-line)]/[0.06]">
                     {status.installations.map(inst => (
                       <li key={inst.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                         <div className="flex items-center gap-3">
-                          <GithubMark className="h-4 w-4 text-gray-400" />
-                          <span className="text-[14px] text-white">{inst.account}</span>
+                          <BrandIcon brand="github" className="h-4 w-4 text-gray-300" />
+                          <span className="text-[14px] text-[var(--ws-ink)]">{inst.account}</span>
                           <span className={ui.chip}>{inst.account_type === 'Organization' ? 'Organization' : 'Personal'}</span>
                           {inst.suspended && <span className={cn(ui.chip, 'text-amber-300')}>Suspended</span>}
                         </div>
@@ -243,7 +235,7 @@ function GitHubReviewsContent() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="mt-5 rounded-xl border border-dashed border-white/[0.1] px-4 py-6 text-center text-[13.5px] text-gray-500">
+                  <p className="mt-5 rounded-xl border border-dashed border-[var(--ws-line)]/[0.1] px-4 py-6 text-center text-[13.5px] text-gray-500">
                     No GitHub accounts connected to this workspace yet.
                   </p>
                 )}
@@ -287,11 +279,11 @@ function GitHubReviewsContent() {
                 ) : (
                   <ul className="mt-5 space-y-2">
                     {status.reviews.map(r => (
-                      <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-black/30 px-4 py-3">
+                      <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ws-line)]/[0.06] bg-[var(--ws-surface-070708)]/30 px-4 py-3">
                         <div className="flex min-w-0 items-center gap-3">
-                          <GitPullRequest className="h-4 w-4 shrink-0 text-[#ffc285]" />
+                          <GitPullRequest className="h-4 w-4 shrink-0 text-[var(--ws-accent-soft)]" />
                           <div className="min-w-0">
-                            <a href={r.pr_url || '#'} target="_blank" rel="noreferrer" className="block truncate text-[14px] text-white hover:underline">
+                            <a href={r.pr_url || '#'} target="_blank" rel="noreferrer" className="block truncate text-[14px] text-[var(--ws-ink)] hover:underline">
                               {r.pr_title || `Pull request #${r.pr_number}`}
                             </a>
                             <p className="truncate font-mono text-[11px] text-gray-500">
@@ -303,7 +295,7 @@ function GitHubReviewsContent() {
                         <div className="flex items-center gap-4">
                           {r.status === 'completed' && (
                             <span className="text-[13px] text-gray-300">
-                              <span className="tabular-nums text-white">{r.health_score}</span>/100 · {r.findings} finding{r.findings === 1 ? '' : 's'}
+                              <span className="tabular-nums text-[var(--ws-ink)]">{r.health_score}</span>/100 · {r.findings} finding{r.findings === 1 ? '' : 's'}
                             </span>
                           )}
                           <span className="flex items-center gap-2 text-[12.5px] text-gray-400">

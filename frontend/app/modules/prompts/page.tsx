@@ -18,10 +18,12 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion'
 import { Loader2, Copy, Save, Search, Play, Settings2, History, Code2, Plus, Trash2, Heart, GitBranch, X, AlertCircle, CheckCircle2, Filter } from 'lucide-react'
+import { BrandIcon, type Brand } from '@/components/brand-icons'
 import { cn } from '@/lib/utils'
 import { ModuleHeader, MonoLabel, StatusDot, Kbd, ui } from '@/components/workspace/kit'
 import { SegmentTabs } from '@/components/workspace/review-report'
 import { apiFetch } from '@/lib/api'
+import { aiApi, keyModels, type AIModel } from '@/lib/ai'
 
 
 interface SavedPrompt {
@@ -51,6 +53,8 @@ interface RunHistoryItem {
   output_text?: string
 }
 
+const PROVIDER_BRAND: Record<string, Brand> = { OpenAI: 'openai', Anthropic: 'anthropic', Gemini: 'gemini', OpenRouter: 'openrouter' }
+
 const PROVIDERS = [
   { name: 'OpenAI', models: ['GPT-4o', 'GPT-4o-mini', 'GPT-4-turbo', 'GPT-3.5-turbo'] },
   { name: 'Anthropic', models: ['Claude 3.5 Sonnet', 'Claude 3 Opus', 'Claude 3 Haiku'] },
@@ -62,6 +66,11 @@ const PROVIDERS = [
     'deepseek/deepseek-chat-v3-0324:free'
   ] },
 ]
+
+// The workspace's own keys (Settings → AI models). A picker value "key:<id>|<model>" means
+// provider "key:<id>" and the provider's model id.
+type KeyGroup = { id: string; label: string; models: AIModel[] }
+const pickerValue = (provider: string, model: string) => (provider.startsWith('key:') ? `${provider}|${model}` : model)
 
 export default function PromptLibraryPage() {
   const [prompts, setPrompts] = useState<SavedPrompt[]>([])
@@ -449,7 +458,27 @@ export default function PromptLibraryPage() {
     (p.tags && p.tags.some(t => t.toLowerCase().includes(searchQuery.toLowerCase())))
   )
 
+  const [keyGroups, setKeyGroups] = useState<KeyGroup[]>([])
+  useEffect(() => {
+    let live = true
+    aiApi.overview()
+      .then(o => Promise.all(o.keys.filter(k => k.readable).map(async k => ({
+        id: k.id,
+        label: k.label === k.provider_name ? k.label : `${k.label} · ${k.provider_name}`,
+        models: await keyModels(k.id).catch(() => [] as AIModel[]),
+      }))))
+      .then(groups => live && setKeyGroups(groups.filter(g => g.models.length)))
+      .catch(() => {})
+    return () => { live = false }
+  }, [])
+
   const handleModelSelect = (val: string, target: 1 | 2) => {
+    if (val.startsWith('key:')) {
+      const cut = val.indexOf('|')
+      const [prov, mod] = [val.slice(0, cut), val.slice(cut + 1)]
+      if (target === 1) { setProvider1(prov); setModel1(mod) } else { setProvider2(prov); setModel2(mod) }
+      return
+    }
     let matchedProvider = 'OpenAI'
     for (const p of PROVIDERS) {
       if (p.models.includes(val)) {
@@ -469,16 +498,16 @@ export default function PromptLibraryPage() {
   const activePrompt = prompts.find(p => p.id === activePromptId)
 
   return (
-    <div className="relative flex h-full flex-col overflow-hidden bg-[#0a0a0a] text-white">
+    <div className="relative flex h-full flex-col overflow-hidden bg-[var(--ws-surface-0a0a0a)] text-[var(--ws-ink)]">
       {/* Toast Notification */}
       <div className={cn('absolute left-1/2 top-4 z-50 -translate-x-1/2 transition-all duration-300', toast.visible ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-4 opacity-0')}>
         <div className={cn(
-          'flex items-center gap-2 rounded-full border bg-[#111113]/95 py-2 pl-3 pr-2 text-[13px] shadow-[0_20px_50px_-12px_rgba(0,0,0,0.8)] backdrop-blur-xl',
+          'flex items-center gap-2 rounded-full border bg-[var(--ws-surface-111113)]/95 py-2 pl-3 pr-2 text-[13px] shadow-[0_20px_50px_-12px_rgba(0,0,0,0.8)] backdrop-blur-xl',
           toast.type === 'success' ? 'border-emerald-400/20 text-emerald-300' : 'border-red-400/20 text-red-300'
         )}>
           {toast.type === 'success' ? <CheckCircle2 className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
           {toast.message}
-          <button onClick={() => setToast(p => ({ ...p, visible: false }))} className="ml-1 rounded-full p-1 text-gray-500 hover:bg-white/10 hover:text-white">
+          <button onClick={() => setToast(p => ({ ...p, visible: false }))} className="ml-1 rounded-full p-1 text-gray-500 hover:bg-[var(--ws-overlay)]/10 hover:text-[var(--ws-ink)]">
             <X className="h-3 w-3" />
           </button>
         </div>
@@ -509,8 +538,8 @@ export default function PromptLibraryPage() {
 
       <div className="flex min-h-0 flex-1">
         {/* LEFT SIDEBAR: Library */}
-        <div className="flex w-64 shrink-0 flex-col border-r border-white/[0.06] bg-[#070708]">
-          <div className="space-y-3 border-b border-white/[0.06] p-4">
+        <div className="flex w-64 shrink-0 flex-col border-r border-[var(--ws-line)]/[0.06] bg-[var(--ws-surface-070708)]">
+          <div className="space-y-3 border-b border-[var(--ws-line)]/[0.06] p-4">
             <MonoLabel index="01">Library</MonoLabel>
             <div className="ws-field flex h-9 items-center gap-2 px-3">
               <Search className="h-3.5 w-3.5 text-gray-500" />
@@ -519,7 +548,7 @@ export default function PromptLibraryPage() {
                 placeholder="Search prompts..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-transparent text-[13px] text-white placeholder-gray-600 outline-none"
+                className="w-full bg-transparent text-[13px] text-[var(--ws-ink)] placeholder-gray-600 outline-none"
               />
             </div>
           </div>
@@ -527,7 +556,7 @@ export default function PromptLibraryPage() {
           <div className="flex-1 space-y-1 overflow-y-auto p-2">
             {loadingPrompts ? (
               <div className="flex items-center justify-center p-6 font-mono text-[11px] uppercase tracking-wider text-gray-500">
-                <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin text-[#ffc285]" /> Loading library...
+                <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin text-[var(--ws-accent-soft)]" /> Loading library...
               </div>
             ) : (
               SECTIONS.map(section => {
@@ -537,7 +566,7 @@ export default function PromptLibraryPage() {
                 return (
                   <Accordion key={section} type="single" collapsible defaultValue={section === 'My Prompts' ? section : undefined}>
                     <AccordionItem value={section} className="border-0">
-                      <AccordionTrigger className="rounded-lg px-2 py-2 text-gray-500 hover:bg-white/[0.03] hover:text-white hover:no-underline [&>svg]:h-3.5 [&>svg]:w-3.5">
+                      <AccordionTrigger className="rounded-lg px-2 py-2 text-gray-500 hover:bg-[var(--ws-overlay)]/[0.03] hover:text-[var(--ws-ink)] hover:no-underline [&>svg]:h-3.5 [&>svg]:w-3.5">
                         <span className="flex items-center gap-2 font-mono text-[10.5px] font-normal uppercase tracking-[0.14em]">
                           {section}
                           <span className="text-gray-700">{sectionPrompts.length}</span>
@@ -556,18 +585,18 @@ export default function PromptLibraryPage() {
                                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleLoadPrompt(prompt) }}
                                 className={cn(
                                   'group/card relative flex w-full cursor-pointer flex-col gap-2 overflow-hidden rounded-xl border p-3 text-left transition-colors',
-                                  isActive ? 'border-[#ff7a17]/30 bg-[#ff7a17]/[0.05]' : 'border-transparent hover:border-white/[0.06] hover:bg-white/[0.03]'
+                                  isActive ? 'border-[var(--ws-accent)]/30 bg-[var(--ws-accent)]/[0.05]' : 'border-transparent hover:border-[var(--ws-line)]/[0.06] hover:bg-[var(--ws-overlay)]/[0.03]'
                                 )}
                               >
-                                {isActive && <span className="absolute inset-y-2 left-0 w-[2px] rounded-full bg-[#ff7a17]" />}
+                                {isActive && <span className="absolute inset-y-2 left-0 w-[2px] rounded-full bg-[var(--ws-accent)]" />}
                                 <div className="flex items-start justify-between gap-2">
-                                  <span className={cn('flex-1 text-[13px] leading-tight', isActive ? 'text-white' : 'text-gray-300')}>{prompt.name}</span>
+                                  <span className={cn('flex-1 text-[13px] leading-tight', isActive ? 'text-[var(--ws-ink)]' : 'text-gray-300')}>{prompt.name}</span>
                                   <div className="flex shrink-0 items-center gap-0.5">
                                     <button
                                       onClick={(e) => handleToggleFavorite(prompt.id, !!prompt.is_favorite, e)}
                                       className={cn(
-                                        'rounded-md p-1 transition-opacity hover:bg-white/[0.06]',
-                                        prompt.is_favorite ? 'text-[#ffc285] opacity-100' : 'text-gray-500 opacity-0 hover:text-[#ffc285] group-hover/card:opacity-100'
+                                        'rounded-md p-1 transition-opacity hover:bg-[var(--ws-overlay)]/[0.06]',
+                                        prompt.is_favorite ? 'text-[var(--ws-accent-soft)] opacity-100' : 'text-gray-500 opacity-0 hover:text-[var(--ws-accent-soft)] group-hover/card:opacity-100'
                                       )}
                                       title={prompt.is_favorite ? "Remove favorite" : "Add to favorites"}
                                     >
@@ -585,12 +614,12 @@ export default function PromptLibraryPage() {
                                 <div className="flex flex-wrap items-center gap-1">
                                   <span className={cn(
                                     'rounded-full border px-1.5 py-px font-mono text-[9px] uppercase tracking-wider',
-                                    prompt.status === 'Published' ? 'border-emerald-400/20 text-emerald-300/80' : 'border-[#ff7a17]/25 text-[#ffc285]'
+                                    prompt.status === 'Published' ? 'border-emerald-400/20 text-emerald-300/80' : 'border-[var(--ws-accent)]/25 text-[var(--ws-accent-soft)]'
                                   )}>
                                     {prompt.status}
                                   </span>
                                   {prompt.tags && prompt.tags.map(tag => (
-                                    <span key={tag} className="rounded-full bg-white/[0.04] px-1.5 py-px font-mono text-[9px] uppercase tracking-wider text-gray-500">
+                                    <span key={tag} className="rounded-full bg-[var(--ws-overlay)]/[0.04] px-1.5 py-px font-mono text-[9px] uppercase tracking-wider text-gray-500">
                                       {tag}
                                     </span>
                                   ))}
@@ -610,7 +639,7 @@ export default function PromptLibraryPage() {
             )}
           </div>
 
-          <div className="border-t border-white/[0.06] p-3">
+          <div className="border-t border-[var(--ws-line)]/[0.06] p-3">
             <button onClick={handleNewPrompt} className={cn(ui.btnOutline, 'h-9 w-full')}>
               <Plus className="h-3.5 w-3.5" /> New Prompt
             </button>
@@ -620,7 +649,7 @@ export default function PromptLibraryPage() {
         {/* CENTER PANEL: editor and test runs */}
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Prompt toolbar */}
-          <div className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-white/[0.06] px-6">
+          <div className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[var(--ws-line)]/[0.06] px-6">
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <input
                 type="text"
@@ -631,11 +660,11 @@ export default function PromptLibraryPage() {
                     handleUpdatePromptMeta(activePromptId, { name: promptName.trim() })
                   }
                 }}
-                className="w-full min-w-0 truncate rounded-lg border border-transparent bg-transparent px-2 py-1 text-[17px] tracking-tight text-white transition-colors hover:border-white/[0.08] focus:border-[#ff7a17]/40 focus:outline-none"
+                className="w-full min-w-0 truncate rounded-lg border border-transparent bg-transparent px-2 py-1 text-[17px] tracking-tight text-[var(--ws-ink)] transition-colors hover:border-[var(--ws-line)]/[0.08] focus:border-[var(--ws-accent)]/40 focus:outline-none"
               />
               {activePromptId && (
                 <span className={cn(ui.chip, 'shrink-0')}>
-                  <GitBranch className="h-3 w-3 text-[#ffc285]" />
+                  <GitBranch className="h-3 w-3 text-[var(--ws-accent-soft)]" />
                   v{activePrompt?.latest_version || 1}
                 </span>
               )}
@@ -684,12 +713,12 @@ export default function PromptLibraryPage() {
 
               {/* Variables */}
               {extractedVariables.length > 0 && (
-                <div className="w-1/3 min-w-[240px] overflow-y-auto border-l border-white/[0.06] bg-[#070708] p-6">
+                <div className="w-1/3 min-w-[240px] overflow-y-auto border-l border-[var(--ws-line)]/[0.06] bg-[var(--ws-surface-070708)] p-6">
                   <MonoLabel index="◆" className="mb-4">Variables · {extractedVariables.length}</MonoLabel>
                   <div className="space-y-4">
                     {extractedVariables.map(v => (
                       <div key={v} className="flex flex-col gap-1.5">
-                        <label className="font-mono text-[12px] text-[#ffc285]">{`{{${v}}}`}</label>
+                        <label className="font-mono text-[12px] text-[var(--ws-accent-soft)]">{`{{${v}}}`}</label>
                         <input
                           type="text"
                           value={variables[v] || ''}
@@ -705,7 +734,7 @@ export default function PromptLibraryPage() {
             </div>
 
             {/* Middle Action Bar */}
-            <div className="flex h-14 shrink-0 items-center justify-between border-y border-white/[0.06] bg-[#070708] px-6">
+            <div className="flex h-14 shrink-0 items-center justify-between border-y border-[var(--ws-line)]/[0.06] bg-[var(--ws-surface-070708)] px-6">
               <span className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-gray-500">
                 <StatusDot tone={isExecuting ? 'live' : 'idle'} />
                 {isExecuting ? 'Executing…' : extractedVariables.length > 0 ? `${extractedVariables.length} variable(s) detected` : 'Ready to execute'}
@@ -723,19 +752,21 @@ export default function PromptLibraryPage() {
             <div className={cn('flex flex-1 overflow-hidden', mode === 'compare' ? 'flex-row' : 'flex-col')}>
               <OutputPane
                 tag={mode === 'compare' ? 'A' : undefined}
-                model={model1}
+                model={pickerValue(provider1, model1)}
+                keyGroups={keyGroups}
                 onModelChange={val => handleModelSelect(val, 1)}
                 output={output1}
                 metrics={metrics1}
                 isExecuting={isExecuting}
                 loadingText="Generating completion..."
-                className={mode === 'compare' ? 'w-1/2 border-r border-white/[0.06]' : 'w-full'}
+                className={mode === 'compare' ? 'w-1/2 border-r border-[var(--ws-line)]/[0.06]' : 'w-full'}
               />
               {/* Model 2 Output (Compare Mode Only) */}
               {mode === 'compare' && (
                 <OutputPane
                   tag="B"
-                  model={model2}
+                  model={pickerValue(provider2, model2)}
+                  keyGroups={keyGroups}
                   onModelChange={val => handleModelSelect(val, 2)}
                   output={output2}
                   metrics={metrics2}
@@ -749,9 +780,9 @@ export default function PromptLibraryPage() {
         </div>
 
         {/* RIGHT SIDEBAR: Settings & Tools */}
-        <div className="flex w-80 shrink-0 flex-col border-l border-white/[0.06] bg-[#070708]">
+        <div className="flex w-80 shrink-0 flex-col border-l border-[var(--ws-line)]/[0.06] bg-[var(--ws-surface-070708)]">
           <Tabs defaultValue="settings" className="flex h-full w-full flex-col">
-            <TabsList className="h-12 w-full justify-start gap-0 rounded-none border-0 border-b border-white/[0.06] bg-transparent p-0">
+            <TabsList className="h-12 w-full justify-start gap-0 rounded-none border-0 border-b border-[var(--ws-line)]/[0.06] bg-transparent p-0">
               {[
                 { v: 'settings', icon: Settings2, label: 'Params' },
                 { v: 'schema', icon: Code2, label: 'Schema' },
@@ -760,7 +791,7 @@ export default function PromptLibraryPage() {
                 <TabsTrigger
                   key={t.v}
                   value={t.v}
-                  className="relative h-full flex-1 rounded-none border-0 font-mono text-[10.5px] uppercase tracking-[0.14em] text-gray-500 after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-[#ff7a17] after:opacity-0 after:transition-opacity data-[state=active]:border-0 data-[state=active]:bg-transparent data-[state=active]:text-white data-[state=active]:after:opacity-100"
+                  className="relative h-full flex-1 rounded-none border-0 font-mono text-[10.5px] uppercase tracking-[0.14em] text-gray-500 after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-[var(--ws-accent)] after:opacity-0 after:transition-opacity data-[state=active]:border-0 data-[state=active]:bg-transparent data-[state=active]:text-[var(--ws-ink)] data-[state=active]:after:opacity-100"
                 >
                   <t.icon className="mr-1.5 h-3.5 w-3.5" /> {t.label}
                 </TabsTrigger>
@@ -777,7 +808,7 @@ export default function PromptLibraryPage() {
                   <div key={p.label} className="space-y-3">
                     <div className="flex items-center justify-between">
                       <label className="text-[13px] text-gray-300">{p.label}</label>
-                      <span className="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[#ffc285]">{p.value}</span>
+                      <span className="rounded-md border border-[var(--ws-line)]/[0.08] bg-[var(--ws-overlay)]/[0.03] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[var(--ws-accent-soft)]">{p.value}</span>
                     </div>
                     <input
                       type="range" min={p.min} max={p.max} step={p.step}
@@ -795,11 +826,11 @@ export default function PromptLibraryPage() {
                 <span className="text-[13px] text-gray-300">Enable JSON Schema</span>
                 <button
                   onClick={() => setIsSchemaEnabled(!isSchemaEnabled)}
-                  className={cn('relative h-5 w-9 rounded-full border transition-colors', isSchemaEnabled ? 'border-[#ff7a17]/60 bg-[#ff7a17]' : 'border-white/10 bg-white/[0.06]')}
+                  className={cn('relative h-5 w-9 rounded-full border transition-colors', isSchemaEnabled ? 'border-[var(--ws-accent)]/60 bg-[var(--ws-accent)]' : 'border-[var(--ws-line)]/10 bg-[var(--ws-overlay)]/[0.06]')}
                   aria-pressed={isSchemaEnabled}
                   aria-label="Toggle JSON schema"
                 >
-                  <span className={cn('absolute top-0.5 h-3.5 w-3.5 rounded-full transition-all', isSchemaEnabled ? 'left-[18px] bg-white' : 'left-0.5 bg-gray-500')} />
+                  <span className={cn('absolute top-0.5 h-3.5 w-3.5 rounded-full transition-all', isSchemaEnabled ? 'left-[18px] bg-[var(--ws-button)]' : 'left-0.5 bg-gray-500')} />
                 </button>
               </div>
               {isSchemaEnabled && (
@@ -816,7 +847,7 @@ export default function PromptLibraryPage() {
             </TabsContent>
 
             <TabsContent value="history" className="m-0 flex-1 overflow-y-auto p-0 outline-none">
-              <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/[0.06] bg-[#070708]/95 px-4 py-3 backdrop-blur">
+              <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[var(--ws-line)]/[0.06] bg-[var(--ws-surface-070708)]/95 px-4 py-3 backdrop-blur">
                 <span className={ui.mono}>Recent runs · {history.length}</span>
                 <button
                   onClick={() => {
@@ -824,19 +855,19 @@ export default function PromptLibraryPage() {
                     fetchHistory(!historyFilterByPrompt)
                   }}
                   title="Filter by Active Prompt"
-                  className={cn('rounded-full p-1.5 transition-colors', historyFilterByPrompt ? 'bg-[#ff7a17] text-black' : 'text-gray-500 hover:bg-white/[0.06] hover:text-white')}
+                  className={cn('rounded-full p-1.5 transition-colors', historyFilterByPrompt ? 'bg-[var(--ws-accent)] text-[var(--ws-accent-foreground)]' : 'text-gray-500 hover:bg-[var(--ws-overlay)]/[0.06] hover:text-[var(--ws-ink)]')}
                 >
                   <Filter className="h-3.5 w-3.5" />
                 </button>
               </div>
-              <div className="divide-y divide-white/[0.05]">
+              <div className="divide-y divide-[var(--ws-line)]/[0.05]">
                 {history.map(run => (
-                  <div key={run.id} className="group cursor-pointer px-4 py-3.5 transition-colors hover:bg-white/[0.03]">
+                  <div key={run.id} className="group cursor-pointer px-4 py-3.5 transition-colors hover:bg-[var(--ws-overlay)]/[0.03]">
                     <div className="mb-1.5 flex items-start justify-between gap-2">
                       <span className="truncate text-[12.5px] text-gray-200">{run.provider} · {run.model}</span>
                       <div className="flex shrink-0 items-center gap-1.5">
                         <span className="font-mono text-[10px] text-gray-600">{new Date(run.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                        <button onClick={(e) => { e.stopPropagation(); handleReplayHistory(run); }} className="rounded-full p-1 text-gray-500 opacity-0 transition-all hover:bg-white/[0.08] hover:text-[#ffc285] group-hover:opacity-100" title="Load this run">
+                        <button onClick={(e) => { e.stopPropagation(); handleReplayHistory(run); }} className="rounded-full p-1 text-gray-500 opacity-0 transition-all hover:bg-[var(--ws-overlay)]/[0.08] hover:text-[var(--ws-accent-soft)] group-hover:opacity-100" title="Load this run">
                           <Play className="h-3 w-3" />
                         </button>
                       </div>
@@ -867,10 +898,11 @@ export default function PromptLibraryPage() {
 // OutputPane — model picker + streamed output + run metrics
 // ---------------------------------------------------------------------------
 function OutputPane({
-  tag, model, onModelChange, output, metrics, isExecuting, loadingText, className,
+  tag, model, keyGroups = [], onModelChange, output, metrics, isExecuting, loadingText, className,
 }: {
   tag?: string
   model: string
+  keyGroups?: KeyGroup[]
   onModelChange: (val: string) => void
   output: string
   metrics: { latency: number; inputTokens: number; outputTokens: number; cost: number }
@@ -880,18 +912,31 @@ function OutputPane({
 }) {
   return (
     <div className={cn('flex h-full min-w-0 flex-col', className)}>
-      <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-2.5">
+      <div className="flex items-center justify-between gap-3 border-b border-[var(--ws-line)]/[0.06] px-5 py-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
-          {tag && <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#ff7a17]/15 font-mono text-[10px] text-[#ffc285]">{tag}</span>}
+          {tag && <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[var(--ws-accent)]/15 font-mono text-[10px] text-[var(--ws-accent-soft)]">{tag}</span>}
           <Select value={model} onValueChange={onModelChange}>
-            <SelectTrigger className="h-8 w-auto max-w-[300px] gap-2 rounded-full border-white/[0.08] bg-white/[0.02] px-3 font-mono text-[12px] text-white ring-offset-0 focus:ring-0 focus:ring-offset-0">
+            <SelectTrigger className="h-8 w-auto max-w-[300px] gap-2 rounded-full border-[var(--ws-line)]/[0.08] bg-[var(--ws-overlay)]/[0.02] px-3 font-mono text-[12px] text-[var(--ws-ink)] ring-offset-0 focus:ring-0 focus:ring-offset-0">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent className="rounded-xl border-white/10 bg-[#111113] text-white">
+            <SelectContent className="rounded-xl border-[var(--ws-line)]/10 bg-[var(--ws-surface-111113)] text-[var(--ws-ink)]">
+              {keyGroups.map(g => (
+                <SelectGroup key={g.id}>
+                  <div className="px-2 pb-1 pt-2 font-mono text-[9.5px] uppercase tracking-[0.16em] text-[var(--ws-accent-soft)]">Your key · {g.label}</div>
+                  {g.models.map(m => (
+                    <SelectItem key={m.id} value={`key:${g.id}|${m.id}`} className="rounded-lg font-mono text-[12px] focus:bg-[var(--ws-overlay)]/[0.06]">
+                      {m.id}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              ))}
               {PROVIDERS.map(p => (
                 <SelectGroup key={p.name}>
-                  <div className="px-2 pb-1 pt-2 font-mono text-[9.5px] uppercase tracking-[0.16em] text-gray-600">{p.name}</div>
-                  {p.models.map(m => <SelectItem key={m} value={m} className="rounded-lg font-mono text-[12px] focus:bg-white/[0.06]">{m}</SelectItem>)}
+                  <div className="flex items-center gap-1.5 px-2 pb-1 pt-2 font-mono text-[9.5px] uppercase tracking-[0.16em] text-gray-600">
+                    <BrandIcon brand={PROVIDER_BRAND[p.name]} className="h-3 w-3 text-gray-400" />
+                    {p.name}
+                  </div>
+                  {p.models.map(m => <SelectItem key={m} value={m} className="rounded-lg font-mono text-[12px] focus:bg-[var(--ws-overlay)]/[0.06]">{m}</SelectItem>)}
                 </SelectGroup>
               ))}
             </SelectContent>
@@ -906,12 +951,12 @@ function OutputPane({
       <div className="flex-1 overflow-y-auto whitespace-pre-wrap p-6 font-mono text-[13px] leading-relaxed text-gray-300">
         {isExecuting ? (
           <div className="flex items-center gap-3 text-gray-500">
-            <Loader2 className="h-4 w-4 animate-spin text-[#ffc285]" /> {loadingText}
+            <Loader2 className="h-4 w-4 animate-spin text-[var(--ws-accent-soft)]" /> {loadingText}
           </div>
         ) : output ? output : <span className="text-gray-600">Output will appear here...</span>}
       </div>
       {output && !isExecuting && (
-        <div className="flex flex-wrap gap-1.5 border-t border-white/[0.06] px-5 py-2.5">
+        <div className="flex flex-wrap gap-1.5 border-t border-[var(--ws-line)]/[0.06] px-5 py-2.5">
           <span className={ui.chip}>{metrics.latency.toFixed(2)}s</span>
           <span className={ui.chip}>{metrics.inputTokens} in / {metrics.outputTokens} out</span>
           <span className={ui.chip}>est. ${metrics.cost.toFixed(4)}</span>

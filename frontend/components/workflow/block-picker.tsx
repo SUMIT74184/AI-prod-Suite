@@ -79,16 +79,16 @@ export default function BlockPicker({
         role="dialog"
         aria-label={title}
         onMouseDown={e => e.stopPropagation()}
-        className="flex max-h-[min(560px,100%)] w-full max-w-[720px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#111113] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.95)] animate-in fade-in zoom-in-95 slide-in-from-top-2 duration-200"
+        className="flex max-h-[min(560px,100%)] w-full max-w-[720px] flex-col overflow-hidden rounded-2xl border border-[var(--ws-line)]/10 bg-[var(--ws-surface-111113)] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.95)] animate-in fade-in zoom-in-95 slide-in-from-top-2 duration-200"
       >
         {/* Header + search */}
-        <div className="border-b border-white/[0.07] p-4">
+        <div className="border-b border-[var(--ws-line)]/[0.07] p-4">
           <div className="mb-3 flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-[17px] tracking-tight text-white">{title}</h2>
+              <h2 className="text-[17px] tracking-tight text-[var(--ws-ink)]">{title}</h2>
               <p className="mt-0.5 text-[12.5px] text-gray-500">{subtitle}</p>
             </div>
-            <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-white/[0.06] hover:text-white" aria-label="Close">
+            <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-[var(--ws-overlay)]/[0.06] hover:text-[var(--ws-ink)]" aria-label="Close">
               <X className="h-4 w-4" />
             </button>
           </div>
@@ -99,15 +99,15 @@ export default function BlockPicker({
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder={mode.kind === 'trigger' ? 'Search triggers…' : 'Search apps and events…'}
-              className="flex-1 bg-transparent text-[14px] text-white placeholder-gray-600 outline-none"
+              className="flex-1 bg-transparent text-[14px] text-[var(--ws-ink)] placeholder-gray-600 outline-none"
             />
-            <kbd className="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-gray-500">esc</kbd>
+            <kbd className="rounded-md border border-[var(--ws-line)]/10 bg-[var(--ws-overlay)]/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-gray-500">esc</kbd>
           </div>
         </div>
 
         <div className="flex min-h-0 flex-1">
           {/* Categories */}
-          <nav className="w-48 shrink-0 space-y-0.5 overflow-y-auto border-r border-white/[0.07] p-2">
+          <nav className="w-48 shrink-0 space-y-0.5 overflow-y-auto border-r border-[var(--ws-line)]/[0.07] p-2">
             {sections.map(sec => {
               const active = !q && section === sec.title
               return (
@@ -116,10 +116,10 @@ export default function BlockPicker({
                   onClick={() => { setSection(sec.title); setQuery('') }}
                   className={cn(
                     'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors',
-                    active ? 'bg-white/[0.07] text-white' : 'text-gray-400 hover:bg-white/[0.04] hover:text-white'
+                    active ? 'bg-[var(--ws-overlay)]/[0.07] text-[var(--ws-ink)]' : 'text-gray-400 hover:bg-[var(--ws-overlay)]/[0.04] hover:text-[var(--ws-ink)]'
                   )}
                 >
-                  <sec.icon className={cn('h-3.5 w-3.5', active ? 'text-[#ffc285]' : 'text-gray-500')} />
+                  <sec.icon className={cn('h-3.5 w-3.5', active ? 'text-[var(--ws-accent-soft)]' : 'text-gray-500')} />
                   {sec.title === 'Processing' ? 'AI & processing' : sec.title}
                 </button>
               )
@@ -141,18 +141,18 @@ export default function BlockPicker({
                       onClick={() => item.available && onPick(item)}
                       disabled={!item.available}
                       title={item.available ? undefined : item.unavailableReason ?? 'Not available'}
-                      className="group flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-2.5 text-left transition-all enabled:hover:border-[#ff7a17]/40 enabled:hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:opacity-45"
+                      className="group flex items-center gap-3 rounded-xl border border-[var(--ws-line)]/[0.06] bg-[var(--ws-overlay)]/[0.02] p-2.5 text-left transition-all enabled:hover:border-[var(--ws-accent)]/40 enabled:hover:bg-[var(--ws-overlay)]/[0.04] disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <span
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white transition-transform group-enabled:group-hover:scale-105 [&>svg]:h-[18px] [&>svg]:w-[18px] [&>svg]:stroke-[2]"
-                        style={{ background: bubbleFill(accent), boxShadow: `inset 0 1px 0 rgba(255,255,255,0.35), 0 6px 16px -6px ${accent}99` }}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--ws-ink)] transition-transform group-enabled:group-hover:scale-105 [&>svg]:h-[18px] [&>svg]:w-[18px] [&>svg]:stroke-[2]"
+                        style={{ background: bubbleFill(accent), color: accent, border: `1px solid color-mix(in srgb, ${accent} 22%, transparent)` }}
                       >
                         <BlockIcon name={item.icon} />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5 truncate text-[13.5px] text-gray-100">
                           {item.label}
-                          {!item.available && <span className="rounded-full border border-white/10 px-1.5 font-mono text-[9px] uppercase tracking-wider text-gray-500">Off</span>}
+                          {!item.available && <span className="rounded-full border border-[var(--ws-line)]/10 px-1.5 font-mono text-[9px] uppercase tracking-wider text-gray-500">Off</span>}
                         </span>
                         <span className="block truncate text-[11.5px] text-gray-500">{item.available ? item.hint : item.unavailableReason}</span>
                       </span>
@@ -167,14 +167,14 @@ export default function BlockPicker({
         </div>
 
         {mode.kind !== 'trigger' && (
-          <div className="flex items-center justify-between border-t border-white/[0.07] px-4 py-2.5">
+          <div className="flex items-center justify-between border-t border-[var(--ws-line)]/[0.07] px-4 py-2.5">
             <span className="text-[12px] text-gray-600">Can’t find it? Write your own instructions for the model.</span>
             <button
               onClick={() => {
                 const custom = all.find(i => i.blockType === 'ai.prompt' && !i.preset)
                 if (custom) onPick(custom)
               }}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] px-3 py-1 text-[12.5px] text-gray-300 transition-colors hover:border-white/30 hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ws-line)]/[0.12] px-3 py-1 text-[12.5px] text-gray-300 transition-colors hover:border-[var(--ws-line)]/30 hover:text-[var(--ws-ink)]"
             >
               <Plus className="h-3.5 w-3.5" /> Custom AI step
             </button>
