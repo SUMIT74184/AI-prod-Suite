@@ -4,12 +4,13 @@ import { useState } from 'react'
 import { EdgeLabelRenderer, EdgeProps, getSmoothStepPath, useReactFlow } from 'reactflow'
 import { Plus, X } from 'lucide-react'
 
-export type EdgeRunState = 'idle' | 'flowing' | 'done'
+export type EdgeRunState = 'idle' | 'flowing' | 'done' | 'skipped'
 
 export const EDGE_COLORS: Record<EdgeRunState, string> = {
   idle: 'rgba(255,255,255,0.22)',
   flowing: '#ffc285',
   done: 'rgba(52,211,153,0.7)',
+  skipped: 'rgba(255,255,255,0.08)',
 }
 
 export default function WorkflowEdge({
@@ -22,7 +23,7 @@ export default function WorkflowEdge({
   targetPosition,
   selected,
   data,
-}: EdgeProps<{ state?: EdgeRunState }>) {
+}: EdgeProps<{ state?: EdgeRunState; branch?: 'true' | 'false' }>) {
   const { setEdges } = useReactFlow()
   const [isHovered, setIsHovered] = useState(false)
   const state = data?.state || 'idle'
@@ -69,7 +70,7 @@ export default function WorkflowEdge({
         style={{
           stroke,
           strokeWidth: state === 'idle' ? 1.5 : 2,
-          strokeDasharray: state === 'flowing' ? '6 6' : undefined,
+          strokeDasharray: state === 'flowing' ? '6 6' : state === 'skipped' ? '3 5' : undefined,
           transition: 'stroke 0.3s',
         }}
       >
@@ -87,6 +88,13 @@ export default function WorkflowEdge({
           onMouseEnter={() => setIsHovered(true)}
           onMouseLeave={() => setIsHovered(false)}
         >
+          {data?.branch && (
+            <span
+              className={`absolute bottom-full left-1/2 mb-1 -translate-x-1/2 rounded-full border px-1.5 font-mono text-[9.5px] uppercase tracking-wider ${data.branch === 'true' ? 'border-emerald-400/30 bg-[#0d1a14] text-emerald-300' : 'border-red-400/30 bg-[#1a0f0f] text-red-300'}`}
+            >
+              {data.branch === 'true' ? 'Yes' : 'No'}
+            </span>
+          )}
           <button
             type="button"
             onClick={onInsert}

@@ -1,14 +1,18 @@
 import os
 import re
+import stat
 import time
+import base64
 import shutil
 import signal
 import tempfile
 import threading
 import subprocess
 import logging
-from urllib.parse import urlparse
+from urllib.parse import urlsplit
 from typing import List, Dict, Tuple, Optional
+
+from app.config import REPO_REVIEW_HOSTS
 
 logger = logging.getLogger(__name__)
 
@@ -48,9 +52,88 @@ def _kill_clone(proc: subprocess.Popen) -> None:
     proc.wait()
 
 
-def _run_clone(cmd: List[str], cancel: Optional[threading.Event], timeout: float) -> int:
+_PATH_PART = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]*$")
+
+
+def validate_repo_url(url: str) -> str:
+    """Return a clean https clone URL, or raise ValueError with a message for the user.
+
+    Only https URLs on REPO_REVIEW_HOSTS with an owner/repo path are accepted, so a
+    value can't make git read local files (file://), reach internal hosts, use
+    another transport, or be read as a command-line option.
+    """
+    url = (url or "").strip()
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        raise ValueError("That is not a valid repository URL.")
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https" or not host:
+        raise ValueError("Use an https:// repository URL, e.g. https://github.com/owner/repo.")
+    if host not in REPO_REVIEW_HOSTS:
+        raise ValueError(f"Repositories can only be reviewed from: {', '.join(sorted(REPO_REVIEW_HOSTS))}.")
+    if parts.username or parts.password or port not in (None, 443) or parts.query or parts.fragment:
+        raise ValueError("Use a plain repository URL, without a username, port, query or #fragment. "
+                         "Put an access token in the token field instead.")
+    segments = [s for s in parts.path.split("/") if s]
+    if len(segments) < 2 or not all(_PATH_PART.match(s) for s in segments):
+        raise ValueError("The URL must point to a repository, e.g. https://github.com/owner/repo.")
+    return f"https://{host}/{'/'.join(segments)}"
+
+
+# Basic-auth user name each host expects alongside an access token
+_TOKEN_USERS = {"github.com": "x-access-token", "gitlab.com": "oauth2", "bitbucket.org": "x-token-auth"}
+
+
+def _git_env(clone_url: str, token: Optional[str]) -> Dict[str, str]:
+    """Environment for git: no prompts, no LFS downloads, and the token (if any) as a header.
+
+    The token goes in GIT_CONFIG_* variables, not the URL, so it is not in the
+    process command line (visible to every user through ps) or in the clone's
+    .git/config. The header is scoped to the repository's host, so a redirect to
+    another host never receives it.
+    """
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_LFS_SKIP_SMUDGE="1")
+    if token:
+        host = urlsplit(clone_url).hostname
+        basic = base64.b64encode(f"{_TOKEN_USERS.get(host, 'oauth2')}:{token}".encode()).decode()
+        env.update(
+            GIT_CONFIG_COUNT="1",
+            GIT_CONFIG_KEY_0=f"http.https://{host}/.extraHeader",
+            GIT_CONFIG_VALUE_0=f"Authorization: Basic {basic}",
+        )
+    return env
+
+
+def _clone_command(clone_url: str, dest: str) -> List[str]:
+    return [
+        "git",
+        "-c", "core.symlinks=false",        # check symlinks out as plain text files
+        "-c", "protocol.allow=never",       # no transport but https, even via redirects or submodules
+        "-c", "protocol.https.allow=always",
+        "clone", "--depth", "1", "--no-tags",
+        "--",                               # nothing after this is read as an option
+        clone_url, dest,
+    ]
+
+
+def _safe_regular_file(path: str, root: str) -> bool:
+    """True only for a regular file (not a symlink, FIFO or device) inside `root`."""
+    try:
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            return False
+    except OSError:
+        return False
+    real_root = os.path.realpath(root)
+    return os.path.commonpath([real_root, os.path.realpath(path)]) == real_root
+
+
+def _run_clone(cmd: List[str], cancel: Optional[threading.Event], timeout: float,
+               env: Optional[Dict[str, str]] = None) -> int:
     """Run git clone, stopping it on cancel or after `timeout` seconds. Returns the exit code."""
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")  # never wait for a password prompt
+    if env is None:
+        env = dict(os.environ, GIT_TERMINAL_PROMPT="0")  # never wait for a password prompt
     proc = subprocess.Popen(
         cmd,
         stdout=subprocess.DEVNULL,
@@ -106,18 +189,6 @@ class GitFetcher:
     """
 
     @staticmethod
-    def _inject_token(url: str, token: str) -> str:
-        """Injects a PAT into the git URL for private repos."""
-        parsed = urlparse(url)
-        if not parsed.scheme or not parsed.netloc:
-            raise ValueError("Invalid URL format.")
-            
-        # e.g. https://github.com/user/repo -> https://oauth2:TOKEN@github.com/user/repo
-        # We use oauth2: for GitLab, or just the token for GitHub. Git usually figures it out.
-        auth_netloc = f"oauth2:{token}@{parsed.netloc}"
-        return parsed._replace(netloc=auth_netloc).geturl()
-
-    @staticmethod
     def clone_and_extract(repo_url: str, token: str | None = None,
                           cancel: Optional[threading.Event] = None,
                           timeout: float = CLONE_TIMEOUT_S) -> Tuple[List[Dict[str, str]], Dict[str, int]]:
@@ -135,25 +206,24 @@ class GitFetcher:
             timeout: Seconds before the clone is killed.
 
         Raises:
-            CloneCancelled, CloneTimeout
+            ValueError (URL not allowed), CloneCancelled, CloneTimeout
 
         Returns:
             (files, skipped): files is [{"filepath": "src/main.py", "content": "..."}];
             skipped counts the files left out, by reason.
         """
-        clone_url = GitFetcher._inject_token(repo_url, token) if token else repo_url
+        clone_url = validate_repo_url(repo_url)
 
         temp_dir = tempfile.mkdtemp(prefix="lumina_repo_")
         extracted_files = []
-        skipped = {"generated": 0, "too_large": 0, "over_total_limit": 0, "over_file_count": 0}
+        skipped = {"generated": 0, "too_large": 0, "over_total_limit": 0, "over_file_count": 0, "symlink": 0}
 
         try:
             logger.info("Cloning repository into %s", temp_dir)
 
             # Shallow clone to save time and bandwidth
-            cmd = ["git", "clone", "--depth", "1", clone_url, temp_dir]
-
-            returncode = _run_clone(cmd, cancel, timeout)
+            returncode = _run_clone(_clone_command(clone_url, temp_dir), cancel, timeout,
+                                    env=_git_env(clone_url, token))
 
             if returncode != 0:
                 logger.error("Git clone failed.")
@@ -171,6 +241,10 @@ class GitFetcher:
                     ext = os.path.splitext(file)[1].lower()
                     if ext in SUPPORTED_EXTENSIONS:
                         filepath = os.path.join(root, file)
+                        # Never follow a link out of the clone (e.g. to the server's .env)
+                        if not _safe_regular_file(filepath, temp_dir):
+                            skipped["symlink"] += 1
+                            continue
                         candidates.append((filepath, os.path.relpath(filepath, temp_dir)))
 
             # Sort files roughly by importance (e.g., prioritize src/, main, index)
@@ -187,7 +261,7 @@ class GitFetcher:
                 if GENERATED_NAME_PATTERNS.search(rel_path):
                     skipped["generated"] += 1
                     continue
-                size = os.path.getsize(filepath)
+                size = os.lstat(filepath).st_size
                 if size > MAX_FILE_BYTES:
                     skipped["too_large"] += 1
                     continue
@@ -197,7 +271,9 @@ class GitFetcher:
                     continue
 
                 try:
-                    with open(filepath, "r", encoding="utf-8") as f:
+                    # O_NOFOLLOW: refuse a symlink even if one appeared after the check above
+                    fd = os.open(filepath, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+                    with open(fd, "r", encoding="utf-8") as f:
                         content = f.read()
                 except Exception as e:
                     logger.warning("Could not read file %s: %s", rel_path, e)

@@ -11,6 +11,8 @@
   </p>
 </div>
 
+
+cd backend && uvicorn app.main:app --reload --port 8000
 ---
 
 ## Features
@@ -37,9 +39,13 @@ An autonomous web research assistant driven by LangGraph.
 - Generates comprehensive markdown reports with citations.
 
 ### 4. Workflow Automation
-A visual, drag-and-drop workflow builder.
-- Create complex pipelines using a node catalog.
-- Connect AI models, logic gates, and custom scripts visually using React Flow.
+A visual workflow builder backed by a workflow engine on the server.
+- Build a pipeline on a React Flow canvas. Start it by hand, from an uploaded document, from a webhook URL or on a schedule. Add AI steps (extract skills, summarize, rewrite… or your own instructions), Yes/No conditions, data transforms and checks, workspace tables, HTTP calls, email, and a result or PDF.
+- Keep API keys as encrypted workspace secrets, used as `{{secrets.NAME}}` in HTTP steps and hidden in run logs.
+- Pass data between steps with references such as `{{trigger.text}}` or `{{steps.extract_skills.output.skills}}`. Independent branches run in parallel.
+- Workflows are saved per workspace, checked before they run, and published as fixed versions.
+- Runs execute on the server with live step status, retries, timeouts, cancel, "retry from the failed step" and "run from this step". They survive a server restart.
+- Design and remaining work: [`workflow_engine_plan.md`](./workflow_engine_plan.md).
 
 ### Prompt Library
 The workspace's versioned prompts, with {{variables}}, test runs on one or several models, and latency, token and cost metrics. It will supply the presets for workflow AI steps.
@@ -184,6 +190,8 @@ alembic upgrade head
 # Start the FastAPI server
 uvicorn app.main:app --reload --port 8000
 ```
+Workflow runs execute in the API process by default. To run them in a separate worker instead, set `WORKFLOW_WORKER=off` and start one or more workers with `python -m app.workflow_engine.worker`.
+
 The backend API docs will be available at [http://localhost:8000/docs](http://localhost:8000/docs).
 
 Sign-in (Clerk), importing old history and the GitHub App for pull request reviews are covered step by step in [`docs/setup.md`](./docs/setup.md).

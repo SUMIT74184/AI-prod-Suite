@@ -1,15 +1,18 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Search, X, Zap, Sparkles, Flame, Cog, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { bubbleFill, type WorkflowNodeData } from './workflow-node'
+import { KIND_STYLE, type PickerItem } from '@/lib/workflows/graph'
+import { bubbleFill } from './workflow-node'
+import BlockIcon from './block-icon'
+
+export type PickerGroup = 'input' | 'process' | 'output'
 
 export interface PickerCategory {
   title: string
-  accent: string
-  items: string[]
-  type: WorkflowNodeData['type']
+  type: PickerGroup
+  items: PickerItem[]
 }
 
 export type PickerMode =
@@ -18,22 +21,18 @@ export type PickerMode =
   | { kind: 'after'; label: string }
   | { kind: 'between'; from: string; to: string }
 
-const POPULAR = ['Upload Document', 'Extract Skills', 'Summarize', 'Generate Content', 'Send Email', 'Webhook Call']
+const POPULAR = ['trigger.file_upload', 'ai.prompt:extract_skills', 'ai.prompt:summarize', 'ai.prompt:generate_content', 'action.http_request', 'output.display']
 
 // Zapier-style "Add a step" dialog: categories on the left, searchable block grid on the right
 export default function BlockPicker({
   mode,
   categories,
-  icons,
-  hints,
   onPick,
   onClose,
 }: {
   mode: PickerMode
   categories: PickerCategory[]
-  icons: Record<string, ReactNode>
-  hints: Record<string, string>
-  onPick: (label: string, type: WorkflowNodeData['type']) => void
+  onPick: (item: PickerItem) => void
   onClose: () => void
 }) {
   const [query, setQuery] = useState('')
@@ -44,7 +43,7 @@ export default function BlockPicker({
     () => categories.filter(c => (mode.kind === 'trigger' ? c.type === 'input' : mode.kind === 'any' ? true : c.type !== 'input')),
     [categories, mode.kind]
   )
-  const typeOf = (label: string) => allowed.find(c => c.items.includes(label))
+  const all = allowed.flatMap(c => c.items)
 
   const sections = [
     ...(mode.kind === 'trigger' ? [] : [{ title: 'Popular', icon: Flame }]),
@@ -52,10 +51,10 @@ export default function BlockPicker({
   ]
 
   const q = query.trim().toLowerCase()
-  const items: string[] = q
-    ? allowed.flatMap(c => c.items).filter(l => l.toLowerCase().includes(q) || (hints[l] || '').toLowerCase().includes(q))
+  const items: PickerItem[] = q
+    ? all.filter(i => i.label.toLowerCase().includes(q) || i.hint.toLowerCase().includes(q))
     : section === 'Popular'
-      ? POPULAR.filter(l => typeOf(l))
+      ? POPULAR.map(k => all.find(i => i.key === k)).filter((i): i is PickerItem => !!i)
       : allowed.find(c => c.title === section)?.items || []
 
   useEffect(() => {
@@ -134,23 +133,28 @@ export default function BlockPicker({
             </p>
             {items.length > 0 ? (
               <div className="grid grid-cols-2 gap-2">
-                {items.map(label => {
-                  const cat = typeOf(label)!
+                {items.map(item => {
+                  const accent = KIND_STYLE[item.kind].accent
                   return (
                     <button
-                      key={label}
-                      onClick={() => onPick(label, cat.type)}
-                      className="group flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-2.5 text-left transition-all hover:border-[#ff7a17]/40 hover:bg-white/[0.04]"
+                      key={item.key}
+                      onClick={() => item.available && onPick(item)}
+                      disabled={!item.available}
+                      title={item.available ? undefined : item.unavailableReason ?? 'Not available'}
+                      className="group flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-2.5 text-left transition-all enabled:hover:border-[#ff7a17]/40 enabled:hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <span
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white transition-transform group-hover:scale-105 [&>svg]:h-[18px] [&>svg]:w-[18px] [&>svg]:stroke-[2]"
-                        style={{ background: bubbleFill(cat.accent), boxShadow: `inset 0 1px 0 rgba(255,255,255,0.35), 0 6px 16px -6px ${cat.accent}99` }}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white transition-transform group-enabled:group-hover:scale-105 [&>svg]:h-[18px] [&>svg]:w-[18px] [&>svg]:stroke-[2]"
+                        style={{ background: bubbleFill(accent), boxShadow: `inset 0 1px 0 rgba(255,255,255,0.35), 0 6px 16px -6px ${accent}99` }}
                       >
-                        {icons[label] || <Sparkles />}
+                        <BlockIcon name={item.icon} />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13.5px] text-gray-100">{label}</span>
-                        <span className="block truncate text-[11.5px] text-gray-500">{hints[label] || 'Custom step'}</span>
+                        <span className="flex items-center gap-1.5 truncate text-[13.5px] text-gray-100">
+                          {item.label}
+                          {!item.available && <span className="rounded-full border border-white/10 px-1.5 font-mono text-[9px] uppercase tracking-wider text-gray-500">Off</span>}
+                        </span>
+                        <span className="block truncate text-[11.5px] text-gray-500">{item.available ? item.hint : item.unavailableReason}</span>
                       </span>
                     </button>
                   )
@@ -164,12 +168,15 @@ export default function BlockPicker({
 
         {mode.kind !== 'trigger' && (
           <div className="flex items-center justify-between border-t border-white/[0.07] px-4 py-2.5">
-            <span className="text-[12px] text-gray-600">Can’t find it? Start from a blank step.</span>
+            <span className="text-[12px] text-gray-600">Can’t find it? Write your own instructions for the model.</span>
             <button
-              onClick={() => onPick('New Step', 'process')}
+              onClick={() => {
+                const custom = all.find(i => i.blockType === 'ai.prompt' && !i.preset)
+                if (custom) onPick(custom)
+              }}
               className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] px-3 py-1 text-[12.5px] text-gray-300 transition-colors hover:border-white/30 hover:text-white"
             >
-              <Plus className="h-3.5 w-3.5" /> Custom step
+              <Plus className="h-3.5 w-3.5" /> Custom AI step
             </button>
           </div>
         )}

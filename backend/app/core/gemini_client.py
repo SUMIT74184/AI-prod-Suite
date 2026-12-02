@@ -15,10 +15,8 @@ which transparently routes to OpenRouter or Gemini based on configuration.
 """
 
 import os
-from dotenv import load_dotenv
 
-# Load .env.local from the project root (one level above backend/)
-load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "..", "..", ".env.local"))
+import app.config  # noqa: F401  (loads backend/.env, the backend's only env file)
 
 # ---------------------------------------------------------------------------
 # Gemini client — only fails if BOTH Gemini and OpenRouter keys are absent
@@ -30,8 +28,8 @@ _openrouter_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
 if not _api_key and not _openrouter_key:
     raise RuntimeError(
         "No LLM API key found. Set either:\n"
-        "  GEMINI_API_KEY=your_key_here   (in .env.local)\n"
-        "  OPENROUTER_API_KEY=your_key_here  (in .env.local)\n"
+        "  GEMINI_API_KEY=your_key_here   (in backend/.env)\n"
+        "  OPENROUTER_API_KEY=your_key_here  (in backend/.env)\n"
         "Get a free OpenRouter key at: https://openrouter.ai"
     )
 

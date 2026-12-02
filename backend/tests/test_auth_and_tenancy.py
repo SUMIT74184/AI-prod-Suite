@@ -10,7 +10,9 @@ from app.core.schema import audit_events, memberships, users, workspaces
 from tests.conftest import _KEY, make_token, new_user_id
 
 # The GitHub webhook has no user; it is verified by its HMAC signature instead (tests/test_github.py)
-PUBLIC_PATHS = {"/api/py/health", "/api/py/github/webhook", "/docs", "/docs/oauth2-redirect", "/openapi.json", "/redoc"}
+# The workflow webhook is public by design: its long random token is the credential (test_workflow_triggers.py)
+PUBLIC_PATHS = {"/api/py/health", "/api/py/github/webhook", "/api/py/workflow-hooks/{token}",
+                "/docs", "/docs/oauth2-redirect", "/openapi.json", "/redoc"}
 
 
 # ---------------------------------------------------------------------------

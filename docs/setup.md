@@ -68,41 +68,28 @@ python -m scripts.import_sqlite --owner user_XXXX
 
 ## 5. GitHub App for pull request reviews
 
-### Register the app
+The app is created from inside the product; there is nothing to register by hand or paste into `.env`.
 
-At <https://github.com/settings/apps/new> (or your organization's **Settings → Developer settings → GitHub Apps**):
+1. Make sure `SECRETS_ENCRYPTION_KEY` is set in `backend/.env` (step 6). The app's private key is stored encrypted with it.
+2. Be a platform admin: add your verified email to `ADMIN_EMAILS` in `backend/.env` and restart the backend (or set `users.is_admin = true` in the database).
+3. Open **Code Reviewer → Connect GitHub**. Fill in the **Set up the GitHub App** form:
+   - **App name**: unique on GitHub. Reviews are posted as `name[bot]`.
+   - **Owned by**: your account or an organization.
+   - **Webhook URL**: on a server, its public address (`https://your-domain/api/py/github/webhook`). Locally, click **Create a smee.io channel**.
+4. Click **Create GitHub App** and confirm on GitHub. You come back to a success page; the backend starts using the app immediately.
+5. Click **Connect repositories → Install on GitHub**, pick repositories, approve. The installation is linked to your current workspace.
 
-| Field | Value |
-|---|---|
-| GitHub App name | anything, e.g. `prodsuite-reviewer-dev` (the URL slug is what goes in `GITHUB_APP_SLUG`) |
-| Homepage URL | `http://localhost:3000` |
-| Callback URL | `http://localhost:3000/modules/code-reviewer/github` |
-| Request user authorization (OAuth) during installation | **checked** (the backend uses it to prove who installed the app) |
-| Setup URL | leave empty |
-| Webhook → Active | checked |
-| Webhook URL | your smee.io channel URL (below) |
-| Webhook secret | a long random string, e.g. `openssl rand -hex 32` |
-| Repository permissions | **Pull requests: Read and write**, **Contents: Read-only**, Metadata: Read-only (required) |
-| Subscribe to events | **Pull request** (installation events arrive automatically) |
+### Forward webhooks to your machine (local only)
 
-After creating it:
-
-1. Note the **App ID** and the **Client ID** on the app's page.
-2. **Generate a client secret**.
-3. **Generate a private key**. Save the downloaded `.pem` as `backend/secrets/github-app.pem` (this folder is git-ignored).
-
-### Forward webhooks to your machine
-
-1. Open <https://smee.io/new> and copy the channel URL into the app's **Webhook URL**.
-2. Keep this running while you test:
+GitHub can't reach `localhost`. Keep this running while you test (the PR reviews page shows it with your channel filled in):
 
 ```bash
 npx smee-client --url https://smee.io/YOUR_CHANNEL --target http://localhost:8000/api/py/github/webhook
 ```
 
-### Backend settings
+### Alternative: configure it with environment variables
 
-`backend/.env`:
+For deployments where configuration must live in the environment, register the app by hand at <https://github.com/settings/apps/new> (permissions: **Pull requests: Read and write**, **Contents: Read-only**, Metadata: Read-only; event: **Pull request**; check **Request user authorization (OAuth) during installation**; callback URL `<site>/modules/code-reviewer/github`), then set:
 
 ```
 GITHUB_APP_ID=123456
@@ -114,7 +101,7 @@ GITHUB_CLIENT_SECRET=...
 GITHUB_MAX_REVIEWS_PER_HOUR=30
 ```
 
-Restart the backend, open **Code Reviewer → PR reviews**, and click **Install on GitHub**. Choose the repositories, approve the authorization, and GitHub sends you back to the page, which links the installation to your workspace. If the app is already installed, use **Already installed? Link it**.
+When `GITHUB_APP_ID` is set, these variables win and the in-app setup is disabled.
 
 ### What happens on a pull request
 

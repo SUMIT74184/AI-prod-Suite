@@ -340,17 +340,17 @@ function CodeReviewerContent() {
         actions={
           <>
             <span className={cn(ui.chip, 'hidden lg:inline-flex')}>v4.0</span>
-            <Link href="/modules/code-reviewer/github" className={ui.btnOutline}>
+            <Link href="/modules/code-reviewer/github" className={ui.btnPrimary}>
               <GitPullRequest className="h-3.5 w-3.5" />
-              PR reviews
+              Connect GitHub
             </Link>
             <Link href="/modules/code-reviewer/integrations" className={ui.btnOutline}>
               <GitBranch className="h-3.5 w-3.5" />
               Git Integrations
             </Link>
             <Link href="/modules/code-reviewer/docs" className={ui.btnOutline}>
-              <Terminal className="h-3.5 w-3.5" />
-              CLI Docs
+              <BookOpen className="h-3.5 w-3.5" />
+              Docs
             </Link>
           </>
         }

@@ -50,7 +50,7 @@ class OpenRouterAdapter(BaseLLMAdapter):
         if not self.api_key:
             return ExecuteResponse(
                 run_id=run_id,
-                output_text="Error: OPENROUTER_API_KEY is not set in .env.local",
+                output_text="Error: OPENROUTER_API_KEY is not set in backend/.env",
                 rendered_system_prompt=system_prompt,
                 rendered_user_prompt=user_prompt,
                 metrics=ExecutionMetrics(

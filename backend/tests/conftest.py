@@ -18,6 +18,10 @@ os.environ["CLERK_SECRET_KEY"] = ""          # never call Clerk from tests
 os.environ["CORS_ORIGINS"] = "http://localhost:3000"
 # A fixed test key for encrypting webhook URLs
 os.environ["SECRETS_ENCRYPTION_KEY"] = "dGVzdC1rZXktZm9yLXByb2RzdWl0ZS10ZXN0cy0zMmI="
+# Tests drive the workflow worker themselves (Worker.drain), never a background thread
+os.environ["WORKFLOW_WORKER"] = "off"
+import tempfile
+os.environ["WORKFLOW_FILES_DIR"] = tempfile.mkdtemp(prefix="workflow-files-")
 
 import jwt
 import pytest
@@ -65,7 +69,9 @@ def clean_db():
     with engine.begin() as conn:
         conn.execute(text("TRUNCATE users, workspaces, memberships, conversations, messages, prompts, "
                           "prompt_versions, prompt_runs, audit_events, github_installations, pr_reviews, "
-                          "workspace_invites, notification_channels "
+                          "workspace_invites, notification_channels, workflows, workflow_versions, workflow_runs, "
+                          "step_runs, run_events, workflow_files, github_app_config, workflow_secrets, workflow_hooks, "
+                          "workflow_schedules, workflow_table_rows "
                           "RESTART IDENTITY CASCADE"))
     from app.core import auth
     auth._last_seen.clear()

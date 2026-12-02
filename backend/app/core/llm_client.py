@@ -22,11 +22,11 @@ import json
 import time
 import logging
 import threading
-from typing import Generator
+from contextlib import contextmanager
+from typing import Any, Dict, Generator, Iterator, List, Optional
 import httpx
-from dotenv import load_dotenv
-
-load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "..", "..", ".env.local"))
+# Importing config loads backend/.env, the backend's only env file
+from app.config import OPENROUTER_MODEL
 
 logger = logging.getLogger(__name__)
 
@@ -35,9 +35,34 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip()
-OPENROUTER_MODEL   = os.environ.get("OPENROUTER_MODEL", "nvidia/nemotron-3-ultra-550b-a55b:free").strip()
 SITE_URL           = os.environ.get("SITE_URL", "http://localhost:3000")
 SITE_NAME          = os.environ.get("SITE_NAME", "AI Productivity Suite")
+
+# ---------------------------------------------------------------------------
+# One limit on concurrent LLM calls for the whole process
+# ---------------------------------------------------------------------------
+# Chat, the code reviewer, web research and workflow runs all share it, so a
+# burst in one module can't exhaust the provider's rate limit for the others.
+# A call waits for a free slot; streaming calls hold theirs until the stream ends.
+
+LLM_MAX_CONCURRENCY = max(1, int(os.environ.get("LLM_MAX_CONCURRENCY", "8")))
+_llm_slots = threading.BoundedSemaphore(LLM_MAX_CONCURRENCY)
+
+
+@contextmanager
+def llm_slot(cancel: Optional[threading.Event] = None) -> Iterator[None]:
+    """Hold one LLM slot. With `cancel`, stop waiting (LLMCancelled) as soon as it is set."""
+    if cancel is None:
+        _llm_slots.acquire()
+    else:
+        while not _llm_slots.acquire(timeout=0.25):
+            if cancel.is_set():
+                raise LLMCancelled()
+    try:
+        yield
+    finally:
+        _llm_slots.release()
+
 
 # Lazy-import gemini only when needed so the backend doesn't crash if
 # google-genai isn't installed when OpenRouter is being used.
@@ -74,9 +99,9 @@ def generate_text(prompt: str, model: str = "", timeout: float = 90.0) -> str:
     Raises:
         RuntimeError if no API key is configured.
     """
-    if OPENROUTER_API_KEY:
-        return _generate_via_openrouter(prompt, model or OPENROUTER_MODEL, timeout)
-    else:
+    with llm_slot():
+        if OPENROUTER_API_KEY:
+            return _generate_via_openrouter(prompt, model or OPENROUTER_MODEL, timeout)
         return _generate_via_gemini(prompt)
 
 
@@ -84,7 +109,8 @@ class LLMCancelled(Exception):
     """Raised when a cancellable call is stopped because nobody is waiting for it."""
 
 
-def generate_text_cancellable(prompt: str, cancel: threading.Event, model: str = "", timeout: float = 90.0) -> str:
+def generate_text_cancellable(prompt: str, cancel: threading.Event, model: str = "", timeout: float = 90.0,
+                              system: str = "", usage: Optional[Dict[str, Any]] = None) -> str:
     """
     Like generate_text, but stops as soon as `cancel` is set.
 
@@ -92,21 +118,29 @@ def generate_text_cancellable(prompt: str, cancel: threading.Event, model: str =
     leaving the stream closes the connection, which tells the provider to stop
     generating. `timeout` caps the whole call, not just the wait between chunks.
 
+    `system` goes in a separate system message, so instructions stay apart
+    from untrusted text in `prompt`. If `usage` is given, it is filled with
+    the provider, model and token counts when the provider reports them.
+
     Raises:
         LLMCancelled if `cancel` was set before the reply finished.
         httpx.TimeoutException if the reply takes longer than `timeout`.
     """
     if cancel.is_set():
         raise LLMCancelled()
-    if OPENROUTER_API_KEY:
-        return _generate_via_openrouter_cancellable(prompt, model or OPENROUTER_MODEL, cancel, timeout)
+    with llm_slot(cancel):
+        if OPENROUTER_API_KEY:
+            return _generate_via_openrouter_cancellable(prompt, model or OPENROUTER_MODEL, cancel, timeout,
+                                                        system=system, usage=usage)
 
-    chunks = []
-    for chunk in _generate_via_gemini_stream(prompt):
-        if cancel.is_set():
-            raise LLMCancelled()
-        chunks.append(chunk)
-    return "".join(chunks)
+        chunks = []
+        if usage is not None:
+            usage.update(provider="gemini", model=_get_gemini()[1])
+        for chunk in _generate_via_gemini_stream(prompt, system=system):
+            if cancel.is_set():
+                raise LLMCancelled()
+            chunks.append(chunk)
+        return "".join(chunks)
 
 
 def generate_text_stream(prompt: str, model: str = "") -> Generator[str, None, None]:
@@ -121,10 +155,11 @@ def generate_text_stream(prompt: str, model: str = "") -> Generator[str, None, N
     Yields:
         Chunks of generated text as they become available.
     """
-    if OPENROUTER_API_KEY:
-        yield from _generate_via_openrouter_stream(prompt, model or OPENROUTER_MODEL)
-    else:
-        yield from _generate_via_gemini_stream(prompt)
+    with llm_slot():
+        if OPENROUTER_API_KEY:
+            yield from _generate_via_openrouter_stream(prompt, model or OPENROUTER_MODEL)
+        else:
+            yield from _generate_via_gemini_stream(prompt)
 
 
 def get_active_provider() -> str:
@@ -178,7 +213,13 @@ def _generate_via_openrouter(prompt: str, model: str, timeout: float = 90.0) -> 
     return content
 
 
-def _generate_via_openrouter_cancellable(prompt: str, model: str, cancel: threading.Event, timeout: float) -> str:
+def _messages(prompt: str, system: str = "") -> List[Dict[str, str]]:
+    msgs = [{"role": "system", "content": system}] if system else []
+    return msgs + [{"role": "user", "content": prompt}]
+
+
+def _generate_via_openrouter_cancellable(prompt: str, model: str, cancel: threading.Event, timeout: float,
+                                         system: str = "", usage: Optional[Dict[str, Any]] = None) -> str:
     """Stream from OpenRouter, checking `cancel` and the overall deadline on every line."""
     url = "https://openrouter.ai/api/v1/chat/completions"
     headers = {
@@ -189,11 +230,13 @@ def _generate_via_openrouter_cancellable(prompt: str, model: str, cancel: thread
     }
     payload = {
         "model": model,
-        "messages": [{"role": "user", "content": prompt}],
+        "messages": _messages(prompt, system),
         "stream": True,
     }
 
     logger.info("[llm_client] OpenRouter cancellable → model=%s prompt_len=%d", model, len(prompt))
+    if usage is not None:
+        usage.update(provider="openrouter", model=model)
     deadline = time.monotonic() + timeout
     chunks = []
 
@@ -221,6 +264,10 @@ def _generate_via_openrouter_cancellable(prompt: str, model: str, cancel: thread
                 if "error" in data:
                     err = data["error"]
                     raise RuntimeError(f"OpenRouter API error: {err.get('message', err) if isinstance(err, dict) else err}")
+                if usage is not None and data.get("usage"):
+                    u = data["usage"]
+                    usage.update(provider="openrouter", model=data.get("model") or model,
+                                 input_tokens=u.get("prompt_tokens"), output_tokens=u.get("completion_tokens"))
                 if data.get("choices"):
                     chunk = data["choices"][0].get("delta", {}).get("content") or ""
                     chunks.append(chunk)
@@ -277,14 +324,15 @@ def _generate_via_gemini(prompt: str) -> str:
     client, model = _get_gemini()
     logger.info("[llm_client] Gemini → model=%s prompt_len=%d", model, len(prompt))
     response = client.models.generate_content(model=model, contents=prompt)
-    return response.text
+    return response.text or ""   # None when the reply was blocked or empty
 
 
-def _generate_via_gemini_stream(prompt: str) -> Generator[str, None, None]:
+def _generate_via_gemini_stream(prompt: str, system: str = "") -> Generator[str, None, None]:
     """Call Google Gemini stream via the google-genai SDK."""
     client, model = _get_gemini()
     logger.info("[llm_client] Gemini stream → model=%s prompt_len=%d", model, len(prompt))
-    response = client.models.generate_content_stream(model=model, contents=prompt)
+    config = {"system_instruction": system} if system else None
+    response = client.models.generate_content_stream(model=model, contents=prompt, config=config)
     for chunk in response:
         if chunk.text:
             yield chunk.text

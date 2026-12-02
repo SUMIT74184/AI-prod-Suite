@@ -7,8 +7,9 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowLeft, ExternalLink, GitPullRequest, Loader2, RefreshCw, Unlink } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { EmptyState, ModuleHeader, MonoLabel, StatusDot, ui } from '@/components/workspace/kit'
+import { ModuleHeader, MonoLabel, StatusDot, ui } from '@/components/workspace/kit'
 import { apiError, apiFetch } from '@/lib/api'
+import GitHubAppSetup, { CommandLine, smeeCommand } from '@/components/github/app-setup'
 
 // Shapes returned by backend/app/routers/github.py
 interface Installation {
@@ -39,6 +40,10 @@ interface PrReview {
 interface Status {
   configured: boolean
   app_slug: string | null
+  can_setup: boolean
+  app_source: 'env' | 'app' | null
+  app: { app_id: string; slug: string; owner: string | null; html_url: string | null; webhook_url: string | null } | null
+  encryption_ready: boolean
   installations: Installation[]
   reviews: PrReview[]
 }
@@ -190,12 +195,7 @@ function GitHubReviewsContent() {
           {!status ? (
             <div className="flex justify-center py-20 text-gray-500"><Loader2 className="h-5 w-5 animate-spin" /></div>
           ) : !status.configured ? (
-            <EmptyState
-              icon={GitPullRequest}
-              title="GitHub App"
-              accent="not set up yet"
-              body="The server administrator needs to register the GitHub App and set its keys (see docs/github-app-setup.md). Then you can connect your repositories here."
-            />
+            <GitHubAppSetup canSetup={status.can_setup} encryptionReady={status.encryption_ready} />
           ) : (
             <>
               {/* Connected accounts */}
@@ -248,6 +248,34 @@ function GitHubReviewsContent() {
                   </p>
                 )}
               </section>
+
+              {/* The app itself, for admins who created it from here */}
+              {status.app && (
+                <section className={cn(ui.card, 'p-6')}>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <MonoLabel index="00">GitHub App</MonoLabel>
+                      <p className="mt-2 text-[13.5px] text-gray-400">
+                        <span className="font-mono text-gray-200">{status.app.slug}</span>
+                        {status.app.owner && <> · owned by {status.app.owner}</>} · created from this app
+                      </p>
+                    </div>
+                    {status.app.html_url && (
+                      <a href={status.app.html_url} target="_blank" rel="noreferrer" className={ui.btnOutline}>
+                        App on GitHub <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </div>
+                  {status.app.webhook_url?.startsWith('https://smee.io/') && (
+                    <div className="mt-4">
+                      <p className="mb-2 text-[12.5px] text-gray-500">
+                        Webhooks go through smee.io. While testing locally, keep this running so pull request events reach the backend:
+                      </p>
+                      <CommandLine command={smeeCommand(status.app.webhook_url)} />
+                    </div>
+                  )}
+                </section>
+              )}
 
               {/* Recent reviews */}
               <section className={cn(ui.card, 'p-6')}>

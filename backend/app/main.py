@@ -4,8 +4,10 @@ main.py
 AI Productivity Suite — FastAPI application entry point.
 
 Creates the FastAPI app, mounts the routers and sets CORS.
-Every route except /api/py/health and the GitHub webhook (verified by its
-signature instead) needs a signed-in user (see core/auth.py).
+Every route except /api/py/health, the GitHub webhook (verified by its
+signature instead) and workflow webhooks (POST /api/py/workflow-hooks/{token},
+where the long random token is the credential) needs a signed-in user (see
+core/auth.py).
 
 To run locally:
     docker compose up -d db          # from the repo root
@@ -40,6 +42,7 @@ from app.routers.admin import router as admin_router
 from app.routers.github import router as github_router
 from app.routers.workspaces import router as workspaces_router
 from app.routers.notifications import router as notifications_router
+from app.routers.workflows import router as workflows_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -50,13 +53,26 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_app):
+    # GitHub App credentials created from the app (stored encrypted in the database)
+    from app.github import app_setup
+    try:
+        app_setup.load(force=True)
+    except Exception as exc:
+        logger.error("Could not load GitHub App settings: %s", exc)
     # Pick up pull request reviews interrupted by a restart
     from app.github.reviewer import recover
     try:
         recover()
     except Exception as exc:
         logger.error("Could not recover pending PR reviews: %s", exc)
+    # Workflow runs: run the worker in this process unless a separate one is deployed
+    from app.config import WORKFLOW_WORKER
+    from app.workflow_engine import worker as workflow_worker
+    if WORKFLOW_WORKER == "inline":
+        workflow_worker.start_inline()
     yield
+    if WORKFLOW_WORKER == "inline":
+        workflow_worker.stop_inline()
 
 
 app = FastAPI(
@@ -64,7 +80,7 @@ app = FastAPI(
     title="AI Productivity Suite Backend",
     description=(
         "FastAPI backend powering the Research Assistant (RAG pipeline), "
-        "Code Reviewer, Web Research Agent, and Prompt Library."
+        "Code Reviewer, Web Research Agent, Prompt Library and Workflow engine."
     ),
     version="2.1.0",
 )
@@ -76,7 +92,7 @@ app.add_middleware(
     allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Workspace-Id"],
+    allow_headers=["Authorization", "Content-Type", "X-Workspace-Id", "Idempotency-Key", "Last-Event-ID"],
 )
 
 # The database schema is managed by Alembic: run `alembic upgrade head` before starting.
@@ -96,6 +112,7 @@ app.include_router(admin_router)                # Platform admin (admins only)
 app.include_router(github_router)               # GitHub App: automatic PR reviews
 app.include_router(workspaces_router)           # Team workspaces, members and invites
 app.include_router(notifications_router)        # Slack / Discord notifications
+app.include_router(workflows_router)            # Workflow engine: definitions, runs, live events
 
 # ---------------------------------------------------------------------------
 # Health check (public)

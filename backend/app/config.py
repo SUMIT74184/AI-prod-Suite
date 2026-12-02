@@ -3,7 +3,9 @@ config.py
 =========
 Centralized configuration for the AI Productivity Suite backend.
 
-Reads from environment variables (loaded from .env in the backend root).
+Reads from environment variables, loaded from backend/.env. This is the only
+env file the backend reads; modules import their settings from here instead of
+loading env files themselves.
 """
 
 import os
@@ -35,8 +37,20 @@ CHROMA_DATA_DIR = str(DATA_DIR / "chroma_data")
 # LLM Providers
 # ---------------------------------------------------------------------------
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
-OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "google/gemini-2.0-flash-exp:free")
+# The one default model for every module (chat, code review, research, workflows)
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "").strip() or "nvidia/nemotron-3-ultra-550b-a55b:free"
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+
+# ---------------------------------------------------------------------------
+# Code review of a repository URL
+# ---------------------------------------------------------------------------
+# Only https URLs on these hosts are cloned (comma separated). Anything else
+# (file://, ssh, internal hosts) is refused before git runs.
+REPO_REVIEW_HOSTS = {
+    h.strip().lower()
+    for h in os.getenv("REPO_REVIEW_HOSTS", "github.com,gitlab.com,bitbucket.org").split(",")
+    if h.strip()
+}
 
 # ---------------------------------------------------------------------------
 # Server
@@ -83,3 +97,31 @@ GITHUB_MAX_REVIEWS_PER_HOUR = int(os.getenv("GITHUB_MAX_REVIEWS_PER_HOUR", "30")
 # Generate one with:
 #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 SECRETS_ENCRYPTION_KEY = os.getenv("SECRETS_ENCRYPTION_KEY", "").strip()
+
+# ---------------------------------------------------------------------------
+# Workflow engine (see app/workflow_engine)
+# ---------------------------------------------------------------------------
+# "inline": the API process also runs the worker (development, single server).
+# "off": the API only queues runs; start `python -m app.workflow_engine.worker` separately.
+WORKFLOW_WORKER = os.getenv("WORKFLOW_WORKER", "inline").strip().lower()
+WORKFLOW_FILES_DIR = Path(os.getenv("WORKFLOW_FILES_DIR", str(DATA_DIR / "workflow_files")))
+# Per-workspace limits
+WORKFLOW_MAX_ACTIVE_RUNS = int(os.getenv("WORKFLOW_MAX_ACTIVE_RUNS", "3"))       # queued + running
+WORKFLOW_MAX_RUNS_PER_DAY = int(os.getenv("WORKFLOW_MAX_RUNS_PER_DAY", "500"))
+# Per-run limits
+WORKFLOW_RUN_TIMEOUT_S = int(os.getenv("WORKFLOW_RUN_TIMEOUT_S", str(15 * 60)))
+WORKFLOW_MAX_LLM_CALLS_PER_RUN = int(os.getenv("WORKFLOW_MAX_LLM_CALLS_PER_RUN", "25"))
+# Worker
+WORKFLOW_WORKER_CONCURRENCY = int(os.getenv("WORKFLOW_WORKER_CONCURRENCY", "8"))    # runs at once per worker
+WORKFLOW_RETENTION_DAYS = int(os.getenv("WORKFLOW_RETENTION_DAYS", "30"))
+
+# ---------------------------------------------------------------------------
+# Email for the workflow "Send email" step (SMTP: works with any provider)
+# ---------------------------------------------------------------------------
+SMTP_HOST = os.getenv("SMTP_HOST", "").strip()
+SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USERNAME = os.getenv("SMTP_USERNAME", "").strip()
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+SMTP_FROM = os.getenv("SMTP_FROM", "").strip()                      # e.g. "Workflows <bot@example.com>"
+SMTP_SECURITY = os.getenv("SMTP_SECURITY", "starttls").strip().lower()   # starttls, ssl or none
+WORKFLOW_MAX_EMAILS_PER_DAY = int(os.getenv("WORKFLOW_MAX_EMAILS_PER_DAY", "100"))   # recipients per workspace

@@ -40,7 +40,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app.code_review_agent.runner import run_review, stream_review
-from app.services.git_fetcher import GitFetcher
+from app.services.git_fetcher import GitFetcher, validate_repo_url
 from app.core.auth import AuthContext, audit, require_role
 from app.core.database import claim_or_404, save_exchange
 
@@ -149,16 +149,20 @@ def run_code_review(request: CodeReviewRequest,
     """
     Run the full Code Review Agent and return the complete result.
 
-    This is a blocking endpoint — it waits for all 7 analysis nodes
-    to complete before returning. Typical response time: 30-90 seconds
-    depending on code size and LLM provider.
+    This is a blocking endpoint: it waits for the whole review (one combined
+    model call plus validation, dedup and scoring) before returning. Typical
+    response time: 10-60 seconds depending on code size and LLM provider.
 
-    Use the /stream endpoint if you want real-time progress updates.
+    A failed review returns 502 with the reason, never a clean score.
+    Use POST /jobs and its stream for real-time progress updates.
     """
     logger.info("Code review requested (%d chars)", len(request.code))
     audit(ctx, "code_review.run", details={"chars": len(request.code), "source": "run"})
 
     final_state = run_review(request.code, repo_name="web-ui-snippet")
+    if final_state.get("error") or final_state.get("status") != "complete":
+        # Don't report a failed run as a clean review with a score of 100
+        raise HTTPException(status_code=502, detail=final_state.get("error") or "The review did not finish.")
 
     # Map unified findings back to legacy response shape
     all_findings = final_state.get("deduplicated_findings", final_state.get("raw_findings", []))
@@ -306,6 +310,10 @@ def create_repo_review_job(req: RepoJobRequest, ctx: AuthContext = Depends(requi
     """Store the repo URL and access token; the browser then opens the stream for the job id."""
     if not req.url.strip():
         raise HTTPException(status_code=400, detail="Please choose a repository to review.")
+    try:
+        req.url = validate_repo_url(req.url)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     if req.session_id:
         claim_or_404(ctx, req.session_id, f"Repo: {req.url.rstrip('/').split('/')[-1]}", req.module)
     job_id = _store_job(req, ctx)
@@ -366,6 +374,7 @@ def stream_repo_review(job_id: str, request: Request,
                     "too_large": "over 50 KB",
                     "over_total_limit": "over the total size limit",
                     "over_file_count": "over the 20-file limit",
+                    "symlink": "symlinks or special files",
                 }
                 skip_note = ", ".join(f"{n} {skip_labels[k]}" for k, n in skipped.items() if n)
                 prep_message = f"Extracted {len(extracted_files)} files" + (f" (skipped {skip_note})" if skip_note else "") + ". Preparing for analysis..."

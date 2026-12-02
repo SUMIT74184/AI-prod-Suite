@@ -25,6 +25,7 @@ from typing import Optional, Dict, Any
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
+from app.core.documents import parse_file
 from app.rag.embedder import embed_texts
 from app.rag.store import add_chunks
 
@@ -155,44 +156,8 @@ def _chunk_and_store(
 # File parsers
 # ---------------------------------------------------------------------------
 
-def _parse_pdf(file_path: str) -> str:
-    """Extract text from a PDF using PyMuPDF (fitz)."""
-    import fitz  # pymupdf
-
-    doc = fitz.open(file_path)
-    pages = [page.get_text() for page in doc]
-    doc.close()
-    return "\n\n".join(pages)
-
-
-def _parse_docx(file_path: str) -> str:
-    """Extract text from a Word document using python-docx."""
-    import docx
-
-    doc = docx.Document(file_path)
-    paragraphs = [p.text for p in doc.paragraphs if p.text.strip()]
-    return "\n\n".join(paragraphs)
-
-
-def _parse_txt(file_path: str) -> str:
-    """Read a plain text file (UTF-8, with fallback for encoding errors)."""
-    with open(file_path, "r", encoding="utf-8", errors="replace") as fh:
-        return fh.read()
-
-
-def _parse_file(file_path: str) -> str:
-    """Route to the correct parser based on the file extension."""
-    ext = os.path.splitext(file_path)[1].lower()
-    parsers = {
-        ".pdf":  _parse_pdf,
-        ".docx": _parse_docx,
-        ".txt":  _parse_txt,
-    }
-    if ext not in parsers:
-        raise ValueError(
-            f"Unsupported file type '{ext}'. Supported types: {', '.join(parsers)}"
-        )
-    return parsers[ext](file_path)
+# Shared with the workflow engine's file trigger (see core/documents.py)
+_parse_file = parse_file
 
 
 # ---------------------------------------------------------------------------

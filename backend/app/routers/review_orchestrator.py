@@ -54,6 +54,10 @@ def _review_response(session_id: str, state: dict) -> dict:
         "findings": state.get("deduplicated_findings", []),
         "fixes": state.get("generated_fixes", []),
         "health_score": state.get("health_score", 100),
+        # Same result as the web UI gets from the same graph
+        "explanation": state.get("explanation", ""),
+        "refactoring": state.get("refactoring", []),
+        "generated_tests": state.get("generated_tests", ""),
     }
 
 

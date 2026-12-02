@@ -38,9 +38,10 @@ logger = logging.getLogger(__name__)
 EVENTS: Dict[str, Tuple[str, bool]] = {
     "pr_review.completed": ("A pull request review is posted on GitHub", True),
     "web_research.completed": ("A web research report finishes", True),
-    "workflow_run.finished": ("A workflow run ends", False),   # workflows still run in the browser
+    "workflow_run.finished": ("A published workflow's run ends", True),
 }
-DEFAULT_EVENTS = [k for k, (_, available) in EVENTS.items() if available]
+# Preselected when a channel is first saved
+DEFAULT_EVENTS = ["pr_review.completed", "web_research.completed"]
 
 _SLACK = re.compile(r"^https://hooks\.slack\.com/services/[A-Za-z0-9]+/[A-Za-z0-9]+/[A-Za-z0-9]+$")
 _DISCORD = re.compile(r"^https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/api(?:/v\d+)?/webhooks/\d+/[A-Za-z0-9_-]+$")
@@ -247,7 +248,7 @@ def web_research_finished(workspace_id: str, query: str, sources: int, by: Optio
 
 def workflow_run_finished(workspace_id: str, workflow: str, succeeded: bool, detail: str = "",
                           url: Optional[str] = None) -> None:
-    """For when workflow runs move to the server; mark the event available in EVENTS then."""
+    """A run of a published workflow succeeded or failed (test runs from the editor don't notify)."""
     notify(workspace_id, "workflow_run.finished", Message(
         title=f"Workflow {'finished' if succeeded else 'failed'}: {workflow}", text=detail, url=url,
         tone="good" if succeeded else "bad"))

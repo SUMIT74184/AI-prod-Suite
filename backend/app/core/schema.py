@@ -256,3 +256,196 @@ notification_channels = Table(
     UniqueConstraint("workspace_id", "kind"),
     CheckConstraint("kind IN ('slack', 'discord')", name="kind"),
 )
+
+# ---------------------------------------------------------------------------
+# Workflow engine (see app/workflow_engine and workflow_engine_plan.md)
+# ---------------------------------------------------------------------------
+
+WORKFLOW_STATUSES = ("draft", "active", "archived")
+RUN_STATUSES = ("queued", "running", "succeeded", "failed", "cancelled")
+STEP_STATUSES = ("pending", "running", "succeeded", "failed", "skipped", "cancelled")
+
+workflows = Table(
+    "workflows", metadata,
+    _uuid_pk(),
+    Column("workspace_id", UUID(as_uuid=False), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False),
+    Column("name", Text, nullable=False),
+    Column("description", Text, nullable=False, server_default=""),
+    Column("status", Text, nullable=False, server_default="draft"),
+    Column("draft_definition", JSONB, nullable=False),
+    Column("published_version", Integer),
+    Column("created_by", Text, ForeignKey("users.id", ondelete="SET NULL")),
+    _created_at(),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    CheckConstraint("status IN ('draft', 'active', 'archived')", name="status"),
+    Index(None, "workspace_id", "updated_at"),
+)
+
+# Published versions never change; a run pins the definition it started with.
+workflow_versions = Table(
+    "workflow_versions", metadata,
+    Column("workflow_id", UUID(as_uuid=False), ForeignKey("workflows.id", ondelete="CASCADE"), primary_key=True),
+    Column("version", Integer, primary_key=True),
+    Column("definition", JSONB, nullable=False),
+    Column("created_by", Text, ForeignKey("users.id", ondelete="SET NULL")),
+    _created_at(),
+)
+
+# Also the queue: a worker claims a queued row with FOR UPDATE SKIP LOCKED and
+# holds it with a lease it renews; an expired lease puts the run back in the queue.
+workflow_runs = Table(
+    "workflow_runs", metadata,
+    _uuid_pk(),
+    Column("workspace_id", UUID(as_uuid=False), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False),
+    Column("workflow_id", UUID(as_uuid=False), ForeignKey("workflows.id", ondelete="CASCADE"), nullable=False),
+    Column("version", Integer),                            # null: a test run of the draft
+    Column("definition", JSONB, nullable=False),           # snapshot the run executes
+    Column("user_id", Text, ForeignKey("users.id", ondelete="SET NULL")),
+    Column("status", Text, nullable=False, server_default="queued"),
+    Column("trigger_type", Text, nullable=False),
+    Column("source", Text, nullable=False, server_default="editor"),   # editor, api, retry, webhook, schedule
+    Column("input", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("result", JSONB),
+    Column("error", Text),
+    Column("error_node_id", Text),
+    Column("from_node", Text),                             # "run from this step"
+    Column("reused_from_run_id", UUID(as_uuid=False)),     # steps copied from this run
+    Column("cancel_requested", Boolean, nullable=False, server_default=text("false")),
+    Column("lease_owner", Text),
+    Column("lease_expires_at", DateTime(timezone=True)),
+    Column("claims", Integer, nullable=False, server_default="0"),     # times a worker picked it up
+    Column("event_seq", Integer, nullable=False, server_default="0"),  # last run_events.seq
+    Column("idempotency_key", Text),
+    _created_at(),
+    Column("started_at", DateTime(timezone=True)),
+    Column("finished_at", DateTime(timezone=True)),
+    CheckConstraint("status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')", name="status"),
+    Index(None, "status", "created_at"),
+    Index(None, "workflow_id", "created_at"),
+    Index(None, "workspace_id", "status"),
+    Index("uq_workflow_runs_idempotency", "workflow_id", "idempotency_key", unique=True,
+          postgresql_where=text("idempotency_key IS NOT NULL")),
+)
+
+step_runs = Table(
+    "step_runs", metadata,
+    Column("run_id", UUID(as_uuid=False), ForeignKey("workflow_runs.id", ondelete="CASCADE"), primary_key=True),
+    Column("node_id", Text, primary_key=True),
+    Column("block_type", Text, nullable=False),
+    Column("status", Text, nullable=False, server_default="pending"),
+    Column("attempt", Integer, nullable=False, server_default="0"),
+    Column("input", JSONB),                                # resolved config
+    Column("output", JSONB),                               # a preview when output_path is set
+    Column("output_path", Text),                           # large outputs: JSON file in the blob store
+    Column("output_size", Integer),
+    Column("error", Text),
+    Column("meta", JSONB, nullable=False, server_default=text("'{}'::jsonb")),   # model, tokens, ...
+    Column("reused", Boolean, nullable=False, server_default=text("false")),     # copied from an earlier run
+    Column("started_at", DateTime(timezone=True)),
+    Column("finished_at", DateTime(timezone=True)),
+    Column("duration_ms", Integer),
+    CheckConstraint("status IN ('pending', 'running', 'succeeded', 'failed', 'skipped', 'cancelled')",
+                    name="status"),
+)
+
+# Append-only; the SSE endpoint tails it, so a reconnect resumes from Last-Event-ID.
+run_events = Table(
+    "run_events", metadata,
+    Column("run_id", UUID(as_uuid=False), ForeignKey("workflow_runs.id", ondelete="CASCADE"), primary_key=True),
+    Column("seq", Integer, primary_key=True),
+    Column("type", Text, nullable=False),
+    Column("node_id", Text),
+    Column("payload", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    _created_at(),
+)
+
+# Files uploaded as run input (file trigger)
+workflow_files = Table(
+    "workflow_files", metadata,
+    _uuid_pk(),
+    Column("workspace_id", UUID(as_uuid=False), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False),
+    Column("user_id", Text, ForeignKey("users.id", ondelete="SET NULL")),
+    Column("name", Text, nullable=False),
+    Column("mime", Text, nullable=False),
+    Column("size", BigInteger, nullable=False),
+    Column("path", Text, nullable=False),                  # relative to WORKFLOW_FILES_DIR
+    _created_at(),
+    Index(None, "workspace_id", "created_at"),
+)
+
+# ---------------------------------------------------------------------------
+# GitHub App credentials created from the app (manifest flow). One row at most.
+# Environment variables (GITHUB_APP_ID, ...) take precedence when set.
+# ---------------------------------------------------------------------------
+
+github_app_config = Table(
+    "github_app_config", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=False),   # always 1
+    Column("app_id", Text, nullable=False),
+    Column("slug", Text, nullable=False),
+    Column("client_id", Text, nullable=False),
+    Column("owner_login", Text),
+    Column("html_url", Text),
+    Column("webhook_url", Text),
+    Column("secrets_encrypted", Text, nullable=False),   # Fernet: {"client_secret", "webhook_secret", "pem"}
+    Column("created_by", Text, ForeignKey("users.id", ondelete="SET NULL")),
+    _created_at(),
+    CheckConstraint("id = 1", name="single_row"),
+)
+
+
+# Secrets for workflow steps, e.g. an API token in an HTTP header: {{secrets.ATS_TOKEN}}.
+# Encrypted with core/crypto.py; the API never returns a value.
+workflow_secrets = Table(
+    "workflow_secrets", metadata,
+    Column("workspace_id", UUID(as_uuid=False), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True),
+    Column("name", Text, primary_key=True),
+    Column("value_encrypted", Text, nullable=False),
+    Column("created_by", Text, ForeignKey("users.id", ondelete="SET NULL")),
+    _created_at(),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+)
+
+# One public webhook URL per workflow. Only the SHA-256 of the token is stored.
+workflow_hooks = Table(
+    "workflow_hooks", metadata,
+    Column("workflow_id", UUID(as_uuid=False), ForeignKey("workflows.id", ondelete="CASCADE"), primary_key=True),
+    Column("workspace_id", UUID(as_uuid=False), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False),
+    Column("token_hash", Text, nullable=False, unique=True),
+    Column("token_hint", Text, nullable=False),            # last characters, to recognise it
+    Column("created_by", Text, ForeignKey("users.id", ondelete="SET NULL")),
+    _created_at(),
+    Column("last_called_at", DateTime(timezone=True)),
+)
+
+# Kept in step with the published version's schedule trigger (see store.sync_triggers).
+workflow_schedules = Table(
+    "workflow_schedules", metadata,
+    Column("workflow_id", UUID(as_uuid=False), ForeignKey("workflows.id", ondelete="CASCADE"), primary_key=True),
+    Column("workspace_id", UUID(as_uuid=False), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False),
+    Column("cron", Text, nullable=False),
+    Column("timezone", Text, nullable=False, server_default="UTC"),
+    Column("enabled", Boolean, nullable=False, server_default=text("true")),
+    Column("next_run_at", DateTime(timezone=True)),
+    Column("last_run_at", DateTime(timezone=True)),
+    Column("last_error", Text),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Index(None, "enabled", "next_run_at"),
+)
+
+# The built-in table store behind the "Read from table" and "Save to table" blocks.
+workflow_table_rows = Table(
+    "workflow_table_rows", metadata,
+    _uuid_pk(),
+    Column("workspace_id", UUID(as_uuid=False), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False),
+    Column("table_name", Text, nullable=False),
+    Column("key", Text),                                   # optional; unique per table when set
+    Column("data", JSONB, nullable=False),
+    Column("written_by", Text),                            # run_id:node_id, so a repeated step doesn't duplicate
+    _created_at(),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    UniqueConstraint("workspace_id", "table_name", "key"),
+    Index(None, "workspace_id", "table_name", "created_at"),
+    Index("uq_workflow_table_rows_written_by", "workspace_id", "table_name", "written_by", unique=True,
+          postgresql_where=text("written_by IS NOT NULL")),
+)

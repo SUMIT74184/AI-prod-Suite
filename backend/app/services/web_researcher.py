@@ -3,10 +3,7 @@ import os
 from duckduckgo_search import DDGS
 from google import genai
 from pydantic import BaseModel
-from dotenv import load_dotenv
-
-# Try to load env variables from Next.js .env.local
-load_dotenv(dotenv_path="../.env.local")
+import app.config  # noqa: F401  (loads backend/.env, the backend's only env file)
 
 api_key = os.environ.get("GEMINI_API_KEY")
 client = genai.Client(api_key=api_key) if api_key else None
@@ -33,7 +30,7 @@ def search_web(query: str, max_results: int = 7) -> str:
 def generate_report(query: str, search_data: str) -> str:
     """Uses Gemini to generate a comprehensive markdown report based on search data."""
     if not client:
-        return "# Error\nGEMINI_API_KEY is missing. Cannot generate report. Please add it to your .env.local file."
+        return "# Error\nGEMINI_API_KEY is missing. Cannot generate report. Please add it to backend/.env."
         
     prompt = f"""
 You are an expert Web Research Agent. Your task is to write a comprehensive, well-structured research report on the following topic:

@@ -79,7 +79,7 @@ def test_only_real_slack_and_discord_urls(alice, kind, url):
 def test_events_can_be_chosen_but_not_invented(alice):
     assert save(alice, events=["web_research.completed"]).json()["events"] == ["web_research.completed"]
     assert save(alice, events=["anything.else"]).status_code == 400
-    assert save(alice, events=["workflow_run.finished"]).status_code == 400     # not available yet
+    assert save(alice, events=["workflow_run.finished"]).status_code == 200
 
 
 def test_update_without_url_keeps_the_saved_one(alice):

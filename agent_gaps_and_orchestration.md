@@ -11,6 +11,28 @@ Scope: `backend/app/code_review_agent/`, `routers/code_review.py`, `routers/revi
 
 Related docs: [`code_fixed.md`](./code_fixed.md) (the 11 fixes from 2026-10-28 and their open list), [`analysis.md`](./analysis.md) (original bug list), [`multi-agent-architecture.md`](./multi-agent-architecture.md) (diagrams of the old 9-call pipeline, out of date).
 
+## Status (2026-12-01)
+
+The tables below are the original audit. Steps 2 and 3 of the order of work (section 5) are now done, with tests in `backend/tests/test_review_agent_fixes.py`:
+
+| Gap | Fix |
+|---|---|
+| Symlinks followed when reading a cloned repo | Clone runs with `core.symlinks=false`; only regular files inside the clone are read (`lstat` + real path check, opened with `O_NOFOLLOW`). Links and special files are counted as skipped |
+| Repo URL unvalidated, no `--` | `validate_repo_url`: https only, hosts from `REPO_REVIEW_HOSTS` (default github.com, gitlab.com, bitbucket.org), owner/repo path, no credentials, port, query or fragment. Checked when the job is created (400) and again before cloning. `--` before the URL; only the https transport allowed |
+| Token on the command line and in `.git/config` | Sent as an `Authorization` header through `GIT_CONFIG_*` env variables, scoped to the repository's host |
+| Prompt injection | Instructions moved to a system message; the code sits between tags with a random id it can't close; the model is told to report injection attempts as security findings. This reduces the risk but can't remove it |
+| CLI can be asked for any path | `context_builder` only requests files named in the diff's `diff --git` headers; absolute and `..` paths are dropped. A CLI client must still confine reads to the repo root |
+| Dedup collapses line-less findings | Findings without a line are duplicates only when category and description match |
+| `/run` returns 200 and score 100 on failure | Returns 502 with the reason |
+| CLI response missing fields | Now includes `explanation`, `refactoring`, `generated_tests` |
+| `# Truncated for safety` sent to the model | Removed; the model also gets the list of changed files and 4,000 characters of diff instead of 2,000 |
+| Two default models, two env files | One default in `config.py` (`nvidia/nemotron-3-ultra-550b-a55b:free`), used by `llm_client`; the backend reads only `backend/.env` |
+| Fix `file_path` of `L10` / `unknown` | Empty when the `line_ref` has no file |
+| No token or latency logging | Each review call logs model, input/output tokens and seconds |
+| Gemini `response.text` can be `None` | Returns `""` |
+
+Still open: steps 4–9 and 11, the Gemini timeout, the 0.7 confidence filter, and repo file priority.
+
 ---
 
 ## 1. Where the pipeline stands

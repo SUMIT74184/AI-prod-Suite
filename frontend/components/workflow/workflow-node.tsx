@@ -1,62 +1,9 @@
 import { Handle, Position, NodeProps } from 'reactflow'
-import {
-  Upload, Download, Cog, FileText, Database, Globe, Mail, Webhook,
-  Brain, Sparkles, FileCheck, Zap, ArrowRightLeft,
-  Search, BarChart3, MessageSquare, Trash2, Check, Plus, Loader2
-} from 'lucide-react'
-import { ReactNode } from 'react'
+import { Trash2, Check, Plus, Loader2, Zap, AlertTriangle, Minus, RotateCw } from 'lucide-react'
+import type { StepData } from '@/lib/workflows/graph'
+import BlockIcon from './block-icon'
 
-// ─── Node registry (icon + category colour) ───
-interface NodeMeta {
-  icon: ReactNode
-  accent: string       // border-left + icon bg tint
-  accentBg: string     // icon container background
-  category: string     // small badge text
-}
-
-const NODE_REGISTRY: Record<string, NodeMeta> = {
-  // ── Triggers / Inputs ──
-  'Upload Resume':   { icon: <Upload className="w-4 h-4" />,      accent: '#a0c3ec', accentBg: 'rgba(160,195,236,0.12)', category: 'Trigger' },
-  'Upload Document': { icon: <FileText className="w-4 h-4" />,    accent: '#a0c3ec', accentBg: 'rgba(160,195,236,0.12)', category: 'Trigger' },
-  'Fetch API Data':  { icon: <Globe className="w-4 h-4" />,       accent: '#a0c3ec', accentBg: 'rgba(160,195,236,0.12)', category: 'Trigger' },
-  'Read Database':   { icon: <Database className="w-4 h-4" />,    accent: '#a0c3ec', accentBg: 'rgba(160,195,236,0.12)', category: 'Trigger' },
-
-  // ── Processing / AI ──
-  'Extract Skills':   { icon: <Sparkles className="w-4 h-4" />,     accent: '#c4b5fd', accentBg: 'rgba(196,181,253,0.12)', category: 'AI' },
-  'Analyze Text':     { icon: <Search className="w-4 h-4" />,       accent: '#c4b5fd', accentBg: 'rgba(196,181,253,0.12)', category: 'AI' },
-  'Analyze Experience':{ icon: <BarChart3 className="w-4 h-4" />,   accent: '#c4b5fd', accentBg: 'rgba(196,181,253,0.12)', category: 'AI' },
-  'Summarize':        { icon: <Brain className="w-4 h-4" />,        accent: '#c4b5fd', accentBg: 'rgba(196,181,253,0.12)', category: 'AI' },
-  'Generate Content': { icon: <Sparkles className="w-4 h-4" />,     accent: '#c4b5fd', accentBg: 'rgba(196,181,253,0.12)', category: 'AI' },
-  'Generate Summary': { icon: <Brain className="w-4 h-4" />,        accent: '#c4b5fd', accentBg: 'rgba(196,181,253,0.12)', category: 'AI' },
-  'Transform Data':   { icon: <ArrowRightLeft className="w-4 h-4" />,accent: '#ffc285', accentBg: 'rgba(255,194,133,0.12)', category: 'Transform' },
-  'Validate Input':   { icon: <FileCheck className="w-4 h-4" />,    accent: '#ffc285', accentBg: 'rgba(255,194,133,0.12)', category: 'Logic' },
-  'Improve Resume':   { icon: <Sparkles className="w-4 h-4" />,     accent: '#c4b5fd', accentBg: 'rgba(196,181,253,0.12)', category: 'AI' },
-
-  // ── Outputs / Actions ──
-  'Export PDF':      { icon: <Download className="w-4 h-4" />,   accent: '#ff7a17', accentBg: 'rgba(255,122,23,0.12)', category: 'Output' },
-  'Send Email':      { icon: <Mail className="w-4 h-4" />,       accent: '#ff7a17', accentBg: 'rgba(255,122,23,0.12)', category: 'Action' },
-  'Save Database':   { icon: <Database className="w-4 h-4" />,   accent: '#ff7a17', accentBg: 'rgba(255,122,23,0.12)', category: 'Action' },
-  'Webhook Call':    { icon: <Webhook className="w-4 h-4" />,    accent: '#ff7a17', accentBg: 'rgba(255,122,23,0.12)', category: 'Action' },
-  'Display Result':  { icon: <MessageSquare className="w-4 h-4" />,accent: '#ff7a17', accentBg: 'rgba(255,122,23,0.12)', category: 'Output' },
-}
-
-// Fallback for unknown / new nodes
-const FALLBACK_META: Record<string, NodeMeta> = {
-  input:   { icon: <Zap className="w-4 h-4" />,  accent: '#a0c3ec', accentBg: 'rgba(160,195,236,0.12)', category: 'Trigger' },
-  process: { icon: <Cog className="w-4 h-4" />,   accent: '#c4b5fd', accentBg: 'rgba(196,181,253,0.12)', category: 'Process' },
-  output:  { icon: <Download className="w-4 h-4" />, accent: '#ff7a17', accentBg: 'rgba(255,122,23,0.12)', category: 'Output' },
-}
-
-export interface WorkflowNodeData {
-  label: string
-  type: 'input' | 'process' | 'output'
-  status?: 'idle' | 'running' | 'success' | 'error'
-  onRemove?: () => void
-  // Display-only extras computed by the page
-  step?: number
-  hint?: string
-  isLeaf?: boolean
-}
+export type WorkflowNodeData = StepData
 
 export const CARD_W = 264
 
@@ -65,29 +12,22 @@ export function bubbleFill(accent: string) {
   return `linear-gradient(150deg, color-mix(in srgb, ${accent} 72%, white) 0%, ${accent} 48%, color-mix(in srgb, ${accent} 62%, black) 100%)`
 }
 
-export function blockMeta(label: string, type: WorkflowNodeData['type']) {
-  return NODE_REGISTRY[label] || FALLBACK_META[type] || FALLBACK_META.process
-}
-
 // Zapier-style step card: app icon, "N. Kind", name, short description
-export default function WorkflowNode({ id, data, selected }: NodeProps<WorkflowNodeData>) {
-  const meta = blockMeta(data.label, data.type)
+export default function WorkflowNode({ id, data, selected }: NodeProps<StepData>) {
+  const visual = data.visual ?? { icon: 'cog', accent: '#6b7280', category: 'Step', hint: '', isTrigger: false, isCondition: false, available: true, unavailableReason: null }
   const status = data.status || 'idle'
-  const kind = data.type === 'input' ? 'Trigger' : data.type === 'output' ? 'Action' : meta.category
+  const issues = data.issues ?? []
 
   const handleRemove = (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (data.onRemove) {
-      data.onRemove()
-    } else {
-      // Dispatch custom event as fallback
-      window.dispatchEvent(new CustomEvent('workflow-node-remove', { detail: { id } }))
-    }
+    if (data.onRemove) data.onRemove()
+    else window.dispatchEvent(new CustomEvent('workflow-node-remove', { detail: { id } }))
   }
 
   const isRunning = status === 'running'
-  const isDone = status === 'success'
-  const isError = status === 'error'
+  const isDone = status === 'succeeded'
+  const isError = status === 'failed'
+  const isOff = status === 'skipped' || status === 'cancelled'
 
   const handleStyle: React.CSSProperties = {
     width: 8,
@@ -97,16 +37,27 @@ export default function WorkflowNode({ id, data, selected }: NodeProps<WorkflowN
     borderRadius: '50%',
   }
 
+  const subtitle = isRunning
+    ? data.statusNote || 'Running…'
+    : (isError || isOff) && data.statusNote
+      ? data.statusNote
+      : issues.length
+        ? issues[0]
+        : !visual.available
+          ? visual.unavailableReason || 'Not available'
+          : visual.hint
+
   return (
-    <div className="group relative" style={{ width: CARD_W }}>
+    <div className="group relative" style={{ width: CARD_W, opacity: isOff ? 0.55 : 1 }}>
       <div
         className="relative flex items-center gap-3 overflow-hidden rounded-2xl border bg-[#141518] p-3 pr-10 transition-all duration-200"
         style={{
-          borderColor: selected ? '#ff7a17' : isRunning ? `${meta.accent}aa` : isDone ? 'rgba(52,211,153,0.45)' : isError ? 'rgba(248,113,113,0.5)' : 'rgba(255,255,255,0.09)',
+          borderColor: selected ? '#ff7a17' : isRunning ? `${visual.accent}aa` : isDone ? 'rgba(52,211,153,0.45)' : isError || issues.length ? 'rgba(248,113,113,0.5)' : 'rgba(255,255,255,0.09)',
+          borderStyle: isOff ? 'dashed' : 'solid',
           boxShadow: selected
             ? '0 0 0 3px rgba(255,122,23,0.18), 0 16px 40px -18px rgba(0,0,0,0.9)'
             : isRunning
-              ? `0 0 0 3px ${meta.accent}22, 0 16px 40px -18px rgba(0,0,0,0.9)`
+              ? `0 0 0 3px ${visual.accent}22, 0 16px 40px -18px rgba(0,0,0,0.9)`
               : '0 16px 40px -18px rgba(0,0,0,0.9)',
         }}
       >
@@ -115,10 +66,10 @@ export default function WorkflowNode({ id, data, selected }: NodeProps<WorkflowN
         {/* App icon */}
         <span
           className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white [&>svg]:h-5 [&>svg]:w-5 [&>svg]:stroke-[2]"
-          style={{ background: bubbleFill(meta.accent), boxShadow: `inset 0 1px 0 rgba(255,255,255,0.35), 0 6px 16px -6px ${meta.accent}99` }}
+          style={{ background: bubbleFill(visual.accent), boxShadow: `inset 0 1px 0 rgba(255,255,255,0.35), 0 6px 16px -6px ${visual.accent}99` }}
         >
-          {meta.icon}
-          {data.type === 'input' && (
+          <BlockIcon name={visual.icon} />
+          {visual.isTrigger && (
             <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-[#141518] bg-[#111113]">
               <Zap className="h-2 w-2 fill-[#ffc285] text-[#ffc285]" />
             </span>
@@ -128,21 +79,27 @@ export default function WorkflowNode({ id, data, selected }: NodeProps<WorkflowN
         <div className="min-w-0 flex-1">
           <p className="truncate text-[11px] font-medium text-gray-500">
             {typeof data.step === 'number' && <span className="text-gray-400">{data.step}. </span>}
-            {kind}
+            {visual.category}
           </p>
-          <p className="truncate text-[14px] leading-tight tracking-tight text-white">{data.label}</p>
-          <p className="truncate text-[11.5px] text-gray-500">{isRunning ? 'Running…' : data.hint || 'Custom step'}</p>
+          <p className="truncate text-[14px] leading-tight tracking-tight text-white">{data.name || 'Untitled step'}</p>
+          <p className={`truncate text-[11.5px] ${issues.length && !isRunning ? 'text-red-300/80' : isError ? 'text-red-300/80' : 'text-gray-500'}`} title={subtitle}>
+            {subtitle}
+          </p>
         </div>
 
         {/* Status / delete */}
         <div className="absolute right-3 top-1/2 -translate-y-1/2">
-          {isRunning && <Loader2 className="h-4 w-4 animate-spin text-[#ffc285]" />}
+          {isRunning && (data.statusNote?.startsWith('Retrying') ? <RotateCw className="h-4 w-4 animate-spin text-amber-300" /> : <Loader2 className="h-4 w-4 animate-spin text-[#ffc285]" />)}
           {isDone && (
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-400 text-black group-hover:hidden">
               <Check className="h-3 w-3 stroke-[3]" />
             </span>
           )}
           {isError && <span className="flex h-5 w-5 items-center justify-center rounded-full bg-red-400 text-[11px] font-bold text-black group-hover:hidden">!</span>}
+          {isOff && <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/10 text-gray-400 group-hover:hidden"><Minus className="h-3 w-3" /></span>}
+          {!isRunning && !isDone && !isError && !isOff && issues.length > 0 && (
+            <AlertTriangle className="h-4 w-4 text-red-300 group-hover:hidden" aria-label={`${issues.length} problem(s)`} />
+          )}
           {!isRunning && (
             <button
               type="button"
@@ -157,13 +114,43 @@ export default function WorkflowNode({ id, data, selected }: NodeProps<WorkflowN
         </div>
 
         {/* Handles: top in, bottom out */}
-        {data.type !== 'input' && <Handle type="target" position={Position.Top} style={{ ...handleStyle, top: -4 }} />}
-        {/* Every step can be followed by another, like Zapier actions */}
-        <Handle type="source" position={Position.Bottom} style={{ ...handleStyle, bottom: -4 }} />
+        {!visual.isTrigger && <Handle type="target" position={Position.Top} style={{ ...handleStyle, top: -4 }} />}
+        {visual.isCondition ? (
+          <>
+            <Handle id="true" type="source" position={Position.Bottom} style={{ ...handleStyle, bottom: -4, left: '30%', borderColor: 'rgba(52,211,153,0.8)' }} />
+            <Handle id="false" type="source" position={Position.Bottom} style={{ ...handleStyle, bottom: -4, left: '70%', borderColor: 'rgba(248,113,113,0.8)' }} />
+          </>
+        ) : (
+          <Handle type="source" position={Position.Bottom} style={{ ...handleStyle, bottom: -4 }} />
+        )}
       </div>
 
+      {/* A condition: one "+" per free exit */}
+      {visual.isCondition && (data.freeHandles?.length ?? 0) > 0 && (
+        <div className="absolute left-0 right-0 top-full flex">
+          {(['true', 'false'] as const).map(h => (
+            <div key={h} className="flex flex-1 flex-col items-center" style={{ visibility: data.freeHandles!.includes(h) ? 'visible' : 'hidden' }}>
+              <span className="h-5 w-px bg-white/20" />
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  window.dispatchEvent(new CustomEvent('workflow-node-add-next', { detail: { id, handle: h } }))
+                }}
+                className={`nodrag nopan flex h-7 items-center gap-1 rounded-full border bg-[#151619] px-2 text-[11px] shadow-lg transition-all hover:scale-105 ${h === 'true' ? 'border-emerald-400/40 text-emerald-300 hover:border-emerald-300' : 'border-red-400/40 text-red-300 hover:border-red-300'}`}
+                title={h === 'true' ? 'Add a step for Yes' : 'Add a step for No'}
+                aria-label={h === 'true' ? 'Add a step for Yes' : 'Add a step for No'}
+              >
+                <Plus className="h-3 w-3" strokeWidth={2.5} />
+                {h === 'true' ? 'Yes' : 'No'}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* "+" below the last step of a branch */}
-      {data.isLeaf && (
+      {data.isLeaf && !visual.isCondition && (
         <div className="absolute left-1/2 top-full flex -translate-x-1/2 flex-col items-center">
           <span className="h-5 w-px bg-white/20" />
           <button
