@@ -47,6 +47,7 @@ from app.routers.workflows import router as workflows_router
 from app.routers.policy import router as policy_router
 from app.routers.usage import router as usage_router
 from app.routers.llm_settings import router as llm_settings_router
+from app.routers.api_tokens import router as api_tokens_router
 from app.core.llm_errors import LLMNotConfigured
 from app.core.policy import guard
 
@@ -130,6 +131,7 @@ app.include_router(workflows_router, dependencies=_workflows)  # Workflow engine
 app.include_router(policy_router)                # Parental controls (workspace rules)
 app.include_router(usage_router)                 # Usage and plan limits
 app.include_router(llm_settings_router)          # Settings -> AI models (bring your own key)
+app.include_router(api_tokens_router)            # Personal access tokens for the lumina CLI
 
 
 @app.exception_handler(LLMNotConfigured)

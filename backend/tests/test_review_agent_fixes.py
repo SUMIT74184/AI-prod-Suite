@@ -12,7 +12,7 @@ from app.code_review_agent import specialist_agents
 from app.code_review_agent.post_processor import deduplicate_findings_node
 from app.code_review_agent.context_builder import context_builder_node
 from app.code_review_agent.state import initial_state
-from app.routers.review_orchestrator import _review_response
+from app.routers.review_orchestrator import _result as cli_result
 
 
 # ---------------------------------------------------------------------------
@@ -199,7 +199,7 @@ def test_run_returns_502_when_the_review_fails(alice, monkeypatch):
 def test_cli_result_has_the_same_fields_as_the_web_ui():
     state = {"deduplicated_findings": [], "generated_fixes": [], "health_score": 90,
              "explanation": "Looks fine", "refactoring": ["Split main()"], "generated_tests": "def test(): ..."}
-    out = _review_response("s1", state)
+    out = cli_result(state)
     assert out["explanation"] == "Looks fine"
     assert out["refactoring"] == ["Split main()"]
     assert out["generated_tests"] == "def test(): ..."

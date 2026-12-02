@@ -1,5 +1,7 @@
 'use client'
 
+import { confirmAction } from '@/components/feedback/dialogs'
+
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { formatDistanceToNow } from 'date-fns'
 import { AlertTriangle, Check, Loader2, Lock, Send, Trash2, Webhook } from 'lucide-react'
@@ -155,7 +157,7 @@ function ChannelCard({
   }
 
   const remove = async () => {
-    if (!confirm(`Remove the ${provider.name} webhook? Notifications to it stop immediately.`)) return
+    if (!(await confirmAction(`Remove the ${provider.name} webhook? Notifications to it stop immediately.`))) return
     setBusy('delete')
     setMessage(null)
     try {

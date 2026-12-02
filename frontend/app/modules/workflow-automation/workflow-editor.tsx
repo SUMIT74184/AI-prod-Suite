@@ -1,5 +1,7 @@
 'use client'
 
+import { confirmAction } from '@/components/feedback/dialogs'
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import ReactFlow, {
@@ -245,7 +247,7 @@ export default function WorkflowEditor() {
 
   const handleArchive = async () => {
     if (!wf) return
-    if (!confirm(`Archive “${wf.name}”? Its triggers will be disabled and its run history kept.${dirty ? " Unsaved changes will be discarded." : ""}`)) return
+    if (!(await confirmAction(`Archive “${wf.name}”? Its triggers will be disabled and its run history kept.${dirty ? " Unsaved changes will be discarded." : ""}`))) return
     try {
       await workflowsApi.archive(wf.id)
       router.push('/modules/workflow-automation')
@@ -255,7 +257,7 @@ export default function WorkflowEditor() {
   }
 
   const switchTo = async (value: string) => {
-    if (dirty && !confirm('Discard your unsaved changes?')) return
+    if (dirty && !(await confirmAction('Discard your unsaved changes?'))) return
     if (value === '__new') return startNew()
     if (value === '__example') {
       loadIntoCanvas(null, 'Resume pipeline', RESUME_EXAMPLE)
@@ -271,8 +273,8 @@ export default function WorkflowEditor() {
     }
   }
 
-  const showLibrary = () => {
-    if (dirty && !confirm('Discard your unsaved changes and return to all workflows?')) return
+  const showLibrary = async () => {
+    if (dirty && !(await confirmAction('Discard your unsaved changes and return to all workflows?'))) return
     router.push('/modules/workflow-automation')
   }
 

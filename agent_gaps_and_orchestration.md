@@ -9,7 +9,7 @@ Scope: `backend/app/code_review_agent/`, `routers/code_review.py`, `routers/revi
 - **LangGraph state channels**: the keys of `ReviewState` that nodes read and write. This is what decides whether several agents can run together (section 3).
 - **Delivery channels**: where a review is requested and shown, i.e. web, CLI, and pull request or chat (section 4).
 
-Related docs: [`code_fixed.md`](./code_fixed.md) (the 11 fixes from 2026-10-28 and their open list), [`analysis.md`](./analysis.md) (original bug list), [`multi-agent-architecture.md`](./multi-agent-architecture.md) (diagrams of the old 9-call pipeline, out of date).
+Documentation cleanup (2026-12-02): the historical analysis, fixes, and architecture documents were removed. Historical references below describe the audit at the time; current setup and workflow status are maintained in README.md.
 
 ## Status (2026-12-01)
 
@@ -112,7 +112,7 @@ There is one agent today, not five. The five specialists were merged into `combi
 - `code_review_agent/nodes.py` (546 lines) is imported by nothing.
 - `tools.py`: all three `request_*` helpers are unused (`context_builder.py:13` imports one and never calls it), and they would append a `ToolCall` object where the state expects a dict.
 - `review_orchestrator.py:5` says it "supports Webhooks". There is no webhook code.
-- `frontend/bin/reviewer.mjs` calls Gemini directly and never touches the backend CLI protocol, so `/api/v1/review/*` has no real client.
+- ~~`frontend/bin/reviewer.mjs` calls Gemini directly and never touches the backend CLI protocol.~~ Done: `frontend/bin/lumina.mjs` uses `/api/v1/review/*` with personal access tokens, answers `read_file` calls from inside the repo root only, and prints the full result.
 - `integrations/page.tsx:197–206` still handles `detect_bugs`, `check_security`, `analyze_complexity` and `synthesize_report`, which no node emits.
 - `routers/code_review.py:147` and `main.py:98` describe the old 7-node pipeline; `main.py:161` keeps a deprecated route on the old parser.
 - Both pages call `http://localhost:8000` directly for history instead of going through the `/api/py` rewrite.
@@ -233,7 +233,7 @@ Run `context_builder` on the list of changed files and hunk headers, not the fir
 | Channel | State today | What it needs |
 |---|---|---|
 | **Web snippet and repo** (SSE) | Works; job store in memory | Shared SSE helper, progress events from 3.6, auth, a "partial review" state in the UI |
-| **CLI** (`/api/v1/review`) | Backend protocol works; the shipped CLI does not use it | Rewrite `reviewer.mjs` to send `git diff`, answer `read_file` calls from inside the repo root only, and print the full result. Persistent checkpointer (`SqliteSaver`) |
+| **CLI** (`/api/v1/review`) | Done: `lumina` CLI uses the protocol (tokens, tool calls, history, rules) | Persistent checkpointer (`SqliteSaver`) so paused reviews survive a restart |
 | **Pull request** (webhook) | Does not exist, though the router docstring claims it | See below |
 | **Chat notification** (Slack or similar) | Does not exist; "Notify · Slack" appears only in a marketing mock | Post a summary and a link after a PR review. Summary only, never code or tokens |
 
@@ -263,6 +263,6 @@ All channels should call one function that builds the state and runs the graph, 
 | 8 | Progress events, shared SSE helper, fixes and tests on demand | User-visible speed |
 | 9 | Persistent checkpointer and job store; rewrite the CLI onto the backend protocol | Removes the single-worker limit |
 | 10 | Pull request webhook, then chat notification | New channel on top of a stable graph |
-| 11 | Delete dead code, update `architecture.md`, `multi-agent-architecture.md` and the marketing components | Keeps docs matching the code |
+| 11 | Delete dead code, update `README.md` and the marketing components | Keeps docs matching the code |
 
 Steps 6 and 7 are only worth doing if repo and PR reviews matter. If the product is snippet review, steps 1–5 and 8 are enough and the graph can stay as it is.

@@ -4,7 +4,7 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useUser } from '@clerk/nextjs'
-import { BarChart3, Bell, Cpu, CreditCard, Palette, Plug, ShieldCheck, User, Users } from 'lucide-react'
+import { BarChart3, Bell, Cpu, CreditCard, KeyRound, Palette, Plug, ShieldCheck, User, Users } from 'lucide-react'
 import { ModuleHeader, MonoLabel, ui } from '@/components/workspace/kit'
 import MembersPanel from '@/components/settings/members-panel'
 import NotificationsPanel from '@/components/settings/notifications-panel'
@@ -14,6 +14,7 @@ import ParentalPanel from '@/components/settings/parental-panel'
 import AppearancePanel from '@/components/settings/appearance-panel'
 import IntegrationsPanel from '@/components/settings/integrations-panel'
 import AIPanel from '@/components/settings/ai-panel'
+import TokensPanel from '@/components/settings/tokens-panel'
 import { useWorkspace } from '@/lib/workspace'
 import { cn } from '@/lib/utils'
 
@@ -21,6 +22,7 @@ import { cn } from '@/lib/utils'
 const NAV = [
   { id: 'account', icon: User, label: 'Account', group: 'You' },
   { id: 'appearance', icon: Palette, label: 'Appearance', group: 'You' },
+  { id: 'tokens', icon: KeyRound, label: 'Access tokens', group: 'You' },
   { id: 'members', icon: Users, label: 'Members', group: 'Workspace' },
   { id: 'ai', icon: Cpu, label: 'AI models', group: 'Workspace' },
   { id: 'usage', icon: BarChart3, label: 'Usage', group: 'Workspace' },
@@ -140,6 +142,7 @@ function Settings() {
             {tab === 'parental' && <ParentalPanel />}
             {tab === 'integrations' && <IntegrationsPanel key={current?.id} />}
             {tab === 'ai' && <AIPanel key={current?.id} />}
+            {tab === 'tokens' && <TokensPanel key={current?.id} />}
           </div>
         </div>
       </div>

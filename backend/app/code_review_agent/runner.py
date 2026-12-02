@@ -69,7 +69,8 @@ def run_review(git_diff: str, repo_name: str = "unknown") -> ReviewState:
         return state
 
 
-def start_cli_review(git_diff: str, repo_name: str = "unknown", owner: str = "") -> Tuple[str, ReviewState]:
+def start_cli_review(git_diff: str, repo_name: str = "unknown", owner: str = "",
+                     rules: Optional[list] = None) -> Tuple[str, ReviewState]:
     """
     Start a CLI review in its own session. Returns (session_id, state).
 
@@ -83,7 +84,8 @@ def start_cli_review(git_diff: str, repo_name: str = "unknown", owner: str = "")
     logger.info("Starting CLI review session %s for %s", session_id, repo_name)
 
     try:
-        cli_graph.invoke(initial_state(git_diff, repo_name, allow_tool_calls=True), _config(session_id))
+        cli_graph.invoke(initial_state(git_diff, repo_name, allow_tool_calls=True, rules=rules),
+                         _config(session_id))
         return session_id, _session_result(session_id)
     except Exception as exc:
         logger.error("CLI review %s failed: %s", session_id, exc)

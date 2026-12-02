@@ -11,7 +11,7 @@ import {
 //   backend/app/services/git_fetcher.py     repo limits, extensions, skipped folders
 //   backend/app/github/diff.py, reviewer.py PR limits and inline comments
 //   backend/app/code_review_agent/post_processor.py  health score
-//   frontend/bin/reviewer.mjs               CLI options
+//   frontend/bin/lumina.mjs                 CLI commands and options
 
 function CopyBlock({ code, language = 'bash' }: { code: string; language?: string }) {
   const [copied, setCopied] = useState(false)
@@ -105,7 +105,7 @@ const WAYS = [
   { icon: Code2, title: 'Web editor', body: 'Paste code or drop a file. Results stream in and are saved to the workspace.', href: '/modules/code-reviewer', anchor: '#web' },
   { icon: FolderGit2, title: 'Repository', body: 'Review a GitHub, GitLab or Bitbucket repository by URL, public or private.', href: '/modules/code-reviewer/integrations', anchor: '#repo' },
   { icon: GitPullRequest, title: 'Pull requests', body: 'Every PR is reviewed automatically and the bot comments on GitHub.', href: '/modules/code-reviewer/github', anchor: '#github' },
-  { icon: Terminal, title: 'CLI', body: 'Quick reviews of local files from your terminal with your own Gemini key.', href: '#cli', anchor: '#cli' },
+  { icon: Terminal, title: 'CLI', body: 'lumina: review files or your git changes from the terminal, apply fixes, gate commits.', href: '#cli', anchor: '#cli' },
 ]
 
 const TOC = [
@@ -324,44 +324,72 @@ export default function CodeReviewerDocsPage() {
             />
           </Section>
 
-          <Section id="cli" index="07" title="Command-line tool">
+          <Section id="cli" index="07" title="Command-line tool: lumina">
             <p>
-              <C>ai-reviewer</C> reviews local files from your terminal and prints a short report in five sections: bugs,
-              security, improvements, complexity and refactoring.
+              <C>lumina</C> reviews code from your terminal: whole files and folders, or just the changes you are about to
+              commit. By default it uses <span className="text-white">your workspace</span>: the same review agents and AI
+              model as this page, project rules from <C>.lumina.yml</C>, and every review is saved to your Code Reviewer
+              history. With <C>--local</C> it reviews offline with your own Gemini or OpenRouter key instead.
             </p>
-            <Note tone="warn">
-              The CLI is separate from the rest of Code Reviewer. It calls Gemini directly with <span className="text-[var(--ws-ink)]">your own
-              API key</span>, uses a simpler single-prompt review (no health score, fixes or tests), and its results aren&apos;t
-              saved to your workspace. Your code is sent to Google&apos;s Gemini API.
-            </Note>
 
-            <H>Install</H>
+            <H>Install and log in</H>
             <p>Needs Node.js 18 or later. From this project&apos;s <C>frontend</C> folder, link the command so it works anywhere:</p>
             <CopyBlock code={`cd frontend\npnpm install\nnpm link`} />
             <p>
-              Then give it a Gemini API key (free from{' '}
-              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="text-[var(--ws-accent-soft)] underline decoration-white/20 underline-offset-4">Google AI Studio</a>).
-              The CLI reads <C>GEMINI_API_KEY</C> from the environment, or from a <C>.env</C> file in the folder you run it from:
+              Create a token in{' '}
+              <Link href="/modules/settings?tab=tokens" className="text-[var(--ws-accent-soft)] underline decoration-white/20 underline-offset-4">Settings → Access tokens</Link>,
+              then log in and paste it. Tokens can only run reviews and read review history.
             </p>
-            <CopyBlock code="export GEMINI_API_KEY=your_gemini_api_key_here" />
+            <CopyBlock code="lumina login" />
+            <p>If the API isn&apos;t on this computer, add <C>--server https://your-api-host</C>. In CI, set <C>LUMINA_TOKEN</C> and <C>LUMINA_SERVER</C> instead.</p>
 
-            <H>Review one file</H>
-            <CopyBlock code="ai-reviewer src/utils.ts" />
-            <H>Review a folder</H>
-            <p>Reviews every matching file one by one, skipping <C>node_modules</C>, <C>.git</C>, <C>.next</C>, <C>venv</C>, <C>__pycache__</C>, <C>dist</C> and <C>build</C>. Large folders mean many model calls.</p>
-            <CopyBlock code="ai-reviewer dir ./my-project --output review-report.md" />
-            <CopyBlock code="ai-reviewer dir ./backend --extensions .py --output python-review.md" />
-
-            <H>Options</H>
+            <H>Commands</H>
             <Table
-              head={['Flag', 'What it does', 'Default']}
+              head={['Command', 'What it does']}
               rows={[
-                [<C key="m">-m, --model</C>, 'Gemini model to use', 'gemini-2.5-flash'],
-                [<C key="t">-t, --tokens</C>, 'Maximum length of each file’s review, in tokens', '2000'],
-                [<C key="o">-o, --output</C>, 'Also save the review to a Markdown file', 'Print only'],
-                [<C key="e">-e, --extensions</C>, 'Folder mode: comma-separated extensions to include', '.js,.ts,.py,.tsx,.jsx,.mjs'],
+                [<C key="r">lumina review [paths…]</C>, 'Review files or folders (default: the current folder).'],
+                [<C key="d">lumina diff</C>, <span key="d2">Review your uncommitted changes. <C>--staged</C> for staged changes only, <C>--base main</C> for everything on your branch. The reviewer can ask to read whole changed files; Lumina only reads files inside the repository.</span>],
+                [<C key="f">lumina fix [paths…]</C>, <span key="f2">Show each suggested fix as a diff and apply it after you say yes (<C>--yes</C> for all, <C>--dry-run</C> to only show). Reuses your last review while the files are unchanged.</span>],
+                [<C key="l">lumina login · logout · whoami</C>, 'Connect with a token, revoke it, or see who you are and which model reviews use.'],
+                [<C key="i">lumina init</C>, <span key="i2">Create a <C>.lumina.yml</C> with your team&apos;s rules, ignores and failure threshold.</span>],
+                [<C key="c">lumina config list · get · set · unset</C>, <span key="c2">Settings: <C>server</C>, <C>app_url</C>, <C>format</C>, <C>fail_on</C>, <C>local.provider</C>, <C>local.model</C>.</span>],
+                [<C key="h">lumina history [id]</C>, 'List recent reviews in your workspace, or show one.'],
+                [<C key="dr">lumina doctor</C>, 'Check Node, git, the server, your token, your role and the workspace model, and say how to fix each problem.'],
               ]}
             />
+
+            <H>Review options</H>
+            <Table
+              head={['Flag', 'What it does']}
+              rows={[
+                [<C key="o">-o, --output &lt;file&gt;</C>, 'Also save the review to a file: .md, .json or .sarif (SARIF works with GitHub code scanning).'],
+                [<C key="fm">-f, --format &lt;format&gt;</C>, 'Print as text (default), markdown, json or sarif.'],
+                [<C key="on">--only &lt;lenses&gt;</C>, 'Only bug, security, performance, architecture and/or quality findings.'],
+                [<C key="fo">--fail-on &lt;severity&gt;</C>, 'Exit with code 1 when a finding is at least critical / high / medium / low. For git hooks and CI.'],
+                [<C key="t">--tests &lt;file&gt;</C>, 'Save the suggested unit tests to a file.'],
+                [<C key="ns">--no-save</C>, 'Don’t save this review to your workspace history.'],
+                [<C key="lo">--local, -m &lt;model&gt;</C>, <span key="lo2">Review offline with <C>GEMINI_API_KEY</C> or <C>OPENROUTER_API_KEY</C> (from the environment or a <C>.env</C> file). Your code goes straight to that provider and nothing is saved.</span>],
+              ]}
+            />
+
+            <H>Project rules: .lumina.yml</H>
+            <CopyBlock language="yaml" code={`include: [.py, .ts, .tsx]
+ignore:
+  - "**/migrations/**"
+fail_on: high          # exit code 1 at high or worse
+only: []               # e.g. [bug, security]
+rules:
+  - Never log secrets, tokens or passwords
+  - HTTP handlers must validate their input`} />
+            <p>Rules are plain language; violations are reported as findings. Up to 20 rules.</p>
+
+            <H>Use it as a pre-commit hook</H>
+            <CopyBlock code={`printf '#!/bin/sh\nlumina diff --staged --fail-on high -q\n' > .git/hooks/pre-commit
+chmod +x .git/hooks/pre-commit`} />
+            <Note>
+              Exit codes: <C>0</C> no blocking findings · <C>1</C> a finding reached <C>--fail-on</C> · <C>2</C> an error
+              (not logged in, server unreachable, no model…). Reviews are limited to 150 KB, like the editor.
+            </Note>
           </Section>
 
           <Section id="limits" index="08" title="Limits">

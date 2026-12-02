@@ -1,5 +1,7 @@
 'use client'
 
+import { confirmAction } from '@/components/feedback/dialogs'
+
 import { useEffect, useState } from 'react'
 import { KeyRound, Table2, Trash2, X, Loader2, Plus, ChevronLeft } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -67,7 +69,7 @@ function Secrets({ onChanged }: { onChanged: () => void }) {
   }
 
   const remove = async (s: SecretInfo) => {
-    if (!confirm(s.used_by.length ? `${s.name} is used by ${s.used_by.join(', ')}. Delete it anyway? Those workflows will stop working.` : `Delete ${s.name}?`)) return
+    if (!(await confirmAction(s.used_by.length ? `${s.name} is used by ${s.used_by.join(', ')}. Delete it anyway? Those workflows will stop working.` : `Delete ${s.name}?`))) return
     try {
       await workflowsApi.deleteSecret(s.name, s.used_by.length > 0)
       await load()
@@ -145,7 +147,7 @@ function Tables() {
   }, [open])
 
   const drop = async (name: string) => {
-    if (!confirm(`Delete the table ${name} and all its rows?`)) return
+    if (!(await confirmAction(`Delete the table ${name} and all its rows?`))) return
     try {
       await workflowsApi.deleteTable(name)
       setOpen(null)

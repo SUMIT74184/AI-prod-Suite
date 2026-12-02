@@ -1,5 +1,7 @@
 'use client'
 
+import { confirmAction } from '@/components/feedback/dialogs'
+
 import { FormEvent, useEffect, useId, useState } from 'react'
 import { AlertTriangle, Check, ExternalLink, KeyRound, Loader2, Plus, RefreshCw, Server, Trash2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -260,7 +262,7 @@ function KeyRow({ k, canEdit, onChange }: { k: AIKey; canEdit: boolean; onChange
   }
 
   const remove = async () => {
-    if (!confirm(`Remove the key “${k.label}”? Modules that use it go back to the default model.`)) return
+    if (!(await confirmAction(`Remove the key “${k.label}”? Modules that use it go back to the default model.`))) return
     setBusy('delete')
     try {
       onChange(await aiApi.deleteKey(k.id))

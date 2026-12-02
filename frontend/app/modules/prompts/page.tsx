@@ -1,5 +1,7 @@
 'use client'
 
+import { confirmAction } from '@/components/feedback/dialogs'
+
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 export const dynamic = 'force-dynamic'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -207,7 +209,7 @@ export default function PromptLibraryPage() {
 
   const handleDeletePrompt = async (promptId: string, e: React.MouseEvent) => {
     e.stopPropagation()
-    if (!confirm('Delete this prompt and all its versions?')) return
+    if (!(await confirmAction('Delete this prompt and all its versions?'))) return
     try {
       const res = await apiFetch(`/api/py/prompt-playground/prompts/${promptId}`, {
         method: 'DELETE'

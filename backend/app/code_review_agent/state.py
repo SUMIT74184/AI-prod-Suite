@@ -48,6 +48,7 @@ class ReviewState(TypedDict):
 
     # --- Tooling (Interactive Protocol) ---
     allow_tool_calls: bool                 # True only for the CLI, which can run tools and resume
+    rules: List[str]                       # the project's own review rules (.lumina.yml), may be empty
     pending_tool_calls: List[dict]         # ToolCall dicts the CLI needs to run
 
     # --- Raw Agent Findings ---
@@ -73,12 +74,14 @@ class ReviewState(TypedDict):
 # Initial state factory
 # ---------------------------------------------------------------------------
 
-def initial_state(git_diff: str, repo_name: str = "unknown", allow_tool_calls: bool = False) -> ReviewState:
+def initial_state(git_diff: str, repo_name: str = "unknown", allow_tool_calls: bool = False,
+                  rules: Optional[List[str]] = None) -> ReviewState:
     return ReviewState(
         repo_name=repo_name,
         git_diff=git_diff,
         context_files={},
         allow_tool_calls=allow_tool_calls,
+        rules=list(rules or []),
         pending_tool_calls=[],
         raw_findings=[],
         validated_findings=[],

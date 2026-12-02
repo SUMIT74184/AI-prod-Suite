@@ -489,3 +489,20 @@ workflow_table_rows = Table(
     Index("uq_workflow_table_rows_written_by", "workspace_id", "table_name", "written_by", unique=True,
           postgresql_where=text("written_by IS NOT NULL")),
 )
+
+# Personal access tokens: let the `lumina` CLI act as a user in one workspace.
+# Only a SHA-256 hash of the token is stored; the token itself is shown once.
+api_tokens = Table(
+    "api_tokens", metadata,
+    _uuid_pk(),
+    Column("user_id", Text, ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+    Column("workspace_id", UUID(as_uuid=False), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False),
+    Column("name", Text, nullable=False),
+    Column("token_hash", Text, nullable=False, unique=True),
+    Column("token_hint", Text, nullable=False),            # "lum_ab12…wxyz", for the settings page
+    _created_at(),
+    Column("expires_at", DateTime(timezone=True)),         # NULL = never
+    Column("last_used_at", DateTime(timezone=True)),
+    Column("revoked_at", DateTime(timezone=True)),
+    Index(None, "user_id", "workspace_id"),
+)

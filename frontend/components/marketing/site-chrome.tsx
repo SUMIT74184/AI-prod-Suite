@@ -71,7 +71,7 @@ export function SiteNav() {
 
 const FOOTER_COLS = [
   { title: 'Modules', links: [['Research Assistant', '/modules/research-assistant'], ['Code Reviewer', '/modules/code-reviewer'], ['Web Research Agent', '/modules/web-research-agent'], ['Workflow Automation', '/modules/workflow-automation'], ['Prompt Library', '/modules/prompts']] },
-  { title: 'Developers', links: [['Reviewer docs', '/modules/code-reviewer/docs'], ['Integrations', '/modules/code-reviewer/integrations'], ['CLI · ai-reviewer', '/modules/code-reviewer/docs']] },
+  { title: 'Developers', links: [['Reviewer docs', '/modules/code-reviewer/docs'], ['Integrations', '/modules/code-reviewer/integrations'], ['CLI · lumina', '/modules/code-reviewer/docs#cli']] },
   { title: 'Product', links: [['Agent architecture', '/#agents'], ['Review pipeline', '/#pipeline'], ['Research principles', '/#research']] },
   { title: 'Account', links: [['Sign in', '/sign-in'], ['Create account', '/sign-up'], ['Settings', '/modules/settings']] },
 ]

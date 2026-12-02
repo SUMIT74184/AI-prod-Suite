@@ -297,7 +297,7 @@ export default function LandingPage() {
             <Eyebrow>Command line</Eyebrow>
             <h2 className={h2}>Run reviews from your terminal.</h2>
             <p className="mt-5 max-w-lg text-[16px] leading-[1.6] text-gray-400">
-              The <code className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[14px] text-gray-200">ai-reviewer</code> CLI runs the same agents on a single file or a whole directory, and writes a Markdown report you can commit next to your code.
+              <code className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[14px] text-gray-200">lumina</code> runs the same review agents on your uncommitted changes, files or whole folders, applies suggested fixes with your approval, and can block a commit when it finds something serious.
             </p>
             <Link href="/modules/code-reviewer/docs" className="mt-7 inline-flex items-center gap-1.5 text-[14px] font-medium text-white transition-colors hover:text-[#ff7a17]">
               CLI documentation
@@ -311,16 +311,16 @@ export default function LandingPage() {
             </div>
             <div className="space-y-1 overflow-x-auto p-5 font-mono text-[12.5px] leading-6">
               <p className="whitespace-pre text-white">
-                <span className="text-gray-500">$ </span>ai-reviewer dir ./src -e .ts,.py -o review.md
+                <span className="text-gray-500">$ </span>lumina diff --fail-on high
               </p>
               {[
-                ['text-gray-500', 'scanning 23 files · gemini-2.5-flash'],
-                ['text-gray-400', 'api/auth.ts             2 issues'],
-                ['text-gray-400', 'services/billing.py     1 issue'],
-                ['text-red-300/90', '  high    SQL built from user input     L42'],
-                ['text-amber-300/90', '  medium  N+1 query in invoice loop     L88'],
-                ['text-sky-300/90', '  low     unclear name `tmp2`           L12'],
-                ['text-emerald-300', 'wrote review.md (3 findings, 4.8s)'],
+                ['text-gray-500', 'Lumina review · api · uncommitted changes (2 files)'],
+                ['text-gray-400', 'Health 83/100  1 high · 1 medium · 1 low'],
+                ['text-red-300/90', '  HIGH    security  api/auth.ts:L42      SQL built from user input'],
+                ['text-emerald-300', '          ↳ fix available: lumina fix api/auth.ts'],
+                ['text-amber-300/90', '  MEDIUM  perf      billing.py:L88       N+1 query in invoice loop'],
+                ['text-sky-300/90', '  LOW     quality   billing.py:L12       unclear name `tmp2`'],
+                ['text-red-300/90', 'Failing: found high or worse issues (fail_on: high).'],
               ].map(([c, t], i) => (
                 <p key={i} className={`whitespace-pre ${c}`}>
                   {t}

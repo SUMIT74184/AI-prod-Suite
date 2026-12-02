@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next'
 import { ClerkProvider } from '@clerk/nextjs'
 import { clerkAppearance } from '@/lib/clerk-appearance'
 import './globals.css'
+import { DialogHost } from '@/components/feedback/dialogs'
 
 export const metadata: Metadata = {
   title: 'ProdSuite',
@@ -35,6 +36,7 @@ export default function RootLayout({
       </head>
       <body className="antialiased bg-[#0a0a0a] text-white">
         {children}
+        <DialogHost />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>

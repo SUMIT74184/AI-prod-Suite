@@ -1,5 +1,7 @@
 'use client'
 
+import { confirmAction } from '@/components/feedback/dialogs'
+
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { Loader2, LogOut, Mail, Pencil, Plus, Trash2, Users, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -294,8 +296,8 @@ export default function MembersPanel() {
                   )}
                   {isTeam && (isMe ? (
                     <button
-                      onClick={() => {
-                        if (!confirm(`Leave ${data.workspace.name}? You'll need a new invite to come back.`)) return
+                      onClick={async () => {
+                        if (!(await confirmAction(`Leave ${data.workspace.name}? You'll need a new invite to come back.`))) return
                         act('leave', () => apiFetch(`/api/py/workspaces/current/members/${m.user_id}`, { method: 'DELETE' }), () => {
                           const personal = workspaces.find(w => w.kind === 'personal')
                           if (personal) switchTo(personal.id)
@@ -310,8 +312,8 @@ export default function MembersPanel() {
                     </button>
                   ) : isOwner ? (
                     <button
-                      onClick={() => {
-                        if (!confirm(`Remove ${m.name || m.email} from ${data.workspace.name}?`)) return
+                      onClick={async () => {
+                        if (!(await confirmAction(`Remove ${m.name || m.email} from ${data.workspace.name}?`))) return
                         act(`remove-${m.user_id}`, () => apiFetch(`/api/py/workspaces/current/members/${m.user_id}`, { method: 'DELETE' }))
                       }}
                       disabled={busy !== null || lastOwner}

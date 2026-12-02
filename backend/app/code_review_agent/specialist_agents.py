@@ -138,6 +138,13 @@ Return ONLY a JSON object in this shape:
 Include "fix" only for critical and high findings. "original_code" must be copied exactly
 from the code; a fix whose original_code does not appear in the code is discarded.
 """
+    if state.get("rules"):
+        listed = "\n".join(f"- {r}" for r in state["rules"])
+        system += f"""
+The project also has its own review rules (from its .lumina.yml). Report each violation
+of these as a finding under the lens that fits it best, quoting the rule in the description:
+{listed}
+"""
     user = f"""\
 Review this code.
 

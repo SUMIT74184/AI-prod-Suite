@@ -1,5 +1,7 @@
 'use client'
 
+import { showAlert } from '@/components/feedback/dialogs'
+
 export const dynamic = 'force-dynamic'
 
 import { useState, useEffect, useRef, Suspense } from 'react'
@@ -114,7 +116,7 @@ function CodeReviewerContent() {
 
   const handleReview = async () => {
     if (!code.trim()) {
-      alert('Please enter code to review')
+      showAlert('Please enter code to review')
       return
     }
 
@@ -148,7 +150,7 @@ function CodeReviewerContent() {
       });
       if (!jobRes.ok) {
         const err = await jobRes.json().catch(() => null);
-        alert(err?.detail || `Could not start the review (HTTP ${jobRes.status}).`);
+        showAlert(err?.detail || `Could not start the review (HTTP ${jobRes.status}).`);
         setReviewResult(null);
         setCurrentStep('');
         setIsStreaming(false);
@@ -163,7 +165,7 @@ function CodeReviewerContent() {
           
           if (data.status === 'error') {
             console.error('Pipeline error:', data.message);
-            alert(`Review pipeline error: ${data.message}`);
+            showAlert(`Review pipeline error: ${data.message}`);
             eventSource.close();
             setIsStreaming(false);
             setReviewResult(null);
@@ -246,12 +248,12 @@ function CodeReviewerContent() {
         setIsStreaming(false);
         setReviewResult(null);
         setCurrentStep('');
-        alert('Connection to review pipeline lost.');
+        showAlert('Connection to review pipeline lost.');
       };
 
     } catch (error) {
       console.error('Review failed:', error)
-      alert('Failed to start review. Is the Python backend running?')
+      showAlert('Failed to start review. Is the Python backend running?')
       setReviewResult(null)
       setCurrentStep('')
       setIsStreaming(false)

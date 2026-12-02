@@ -9,6 +9,10 @@ Next.js rewrite (EventSource cannot set headers), as Clerk's `__session`
 cookie. The token is verified against Clerk's public keys; the backend never
 trusts a user id sent in a body or query string.
 
+The `lumina` CLI sends a personal access token instead (`Authorization: Bearer
+lum_…`, see core/api_tokens.py). It acts as its user in the one workspace it was
+made for, with the user's current role there, and never with admin rights.
+
 On a user's first request we store them in `users` and create their personal
 workspace. The workspace for a request is the personal one, or the one named
 in the `X-Workspace-Id` header if the user is a member of it.
@@ -36,6 +40,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Connection
 
 from app.config import ADMIN_EMAILS, CLERK_AUTHORIZED_PARTIES, CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY
+from app.core import api_tokens
 from app.core.db import transaction
 from app.core.schema import audit_events, memberships, users, workspaces
 
@@ -216,6 +221,7 @@ class AuthContext:
     is_admin: bool
     email: Optional[str] = None
     name: Optional[str] = None
+    token_id: Optional[str] = None     # set when the caller used a personal access token (the CLI)
 
     def has_role(self, role: str) -> bool:
         return ROLE_RANK[self.role] >= ROLE_RANK[role]
@@ -242,11 +248,55 @@ def _resolve_workspace(user_id: str, requested: Optional[str]) -> Tuple[str, str
     return str(row.workspace_id), row.role
 
 
+# What an access token may call: the CLI's own needs and nothing else, so a leaked
+# token (even an owner's) can't manage members, keys, billing or other modules.
+_TOKEN_ALLOWED = [
+    ("GET", re.compile(r"^/api/py/me$")),
+    ("GET", re.compile(r"^/api/py/workspaces/current$")),
+    ("POST", re.compile(r"^/api/v1/review/(cli|tool_result)$")),
+    ("GET", re.compile(r"^/api/v1/review/(history|history/[^/]+|status)$")),
+    ("DELETE", re.compile(r"^/api/py/tokens/current$")),
+]
+
+
+def _token_may_call(method: str, path: str) -> bool:
+    return any(method == m and rx.match(path) for m, rx in _TOKEN_ALLOWED)
+
+
+def _ctx_from_api_token(token: str, requested_workspace: Optional[str]) -> AuthContext:
+    found = api_tokens.lookup(token)
+    if found is None:
+        raise HTTPException(status_code=401, detail="This access token is invalid, expired or revoked. "
+                                                    "Run `lumina login` with a new token.")
+    if requested_workspace and requested_workspace != found["workspace_id"]:
+        raise HTTPException(status_code=403, detail="This access token is for a different workspace.")
+    with transaction() as conn:
+        user = conn.execute(select(users).where(users.c.id == found["user_id"])).mappings().first()
+    if user is None:
+        raise HTTPException(status_code=401, detail="This access token's user no longer exists.")
+    try:
+        workspace_id, role = _resolve_workspace(found["user_id"], found["workspace_id"])
+    except HTTPException:
+        raise HTTPException(status_code=401, detail="You are no longer a member of this token's workspace.")
+    _touch(found["user_id"], user)
+    return AuthContext(user_id=found["user_id"], workspace_id=workspace_id, role=role, is_admin=False,
+                       email=user.get("email"), name=user.get("name"), token_id=found["id"])
+
+
 def current_ctx(request: Request) -> AuthContext:
     """FastAPI dependency: the verified caller and their workspace. 401 if not signed in."""
     cached = getattr(request.state, "auth", None)
     if isinstance(cached, AuthContext):
         return cached                      # already resolved for this request (e.g. by a router guard)
+    header = request.headers.get("authorization", "")
+    bearer = header[7:].strip() if header.lower().startswith("bearer ") else ""
+    if bearer and api_tokens.looks_like_token(bearer):
+        if not _token_may_call(request.method, request.url.path):
+            raise HTTPException(status_code=403, detail="Access tokens can only be used by the lumina CLI "
+                                                        "for code reviews.")
+        ctx = _ctx_from_api_token(bearer, request.headers.get("x-workspace-id"))
+        request.state.auth = ctx
+        return ctx
     token = _token_from_request(request)
     if not token:
         raise HTTPException(status_code=401, detail="Please sign in.")
@@ -269,6 +319,13 @@ def require_role(role: str) -> Callable[..., AuthContext]:
             raise HTTPException(status_code=403, detail=f"This needs the {role} role in this workspace.")
         return ctx
     return dependency
+
+
+def require_session(ctx: AuthContext = Depends(current_ctx)) -> AuthContext:
+    """The caller must be signed in through the website, not using an access token."""
+    if ctx.token_id:
+        raise HTTPException(status_code=403, detail="Access tokens can't do this; sign in on the website.")
+    return ctx
 
 
 def require_admin(ctx: AuthContext = Depends(current_ctx)) -> AuthContext:

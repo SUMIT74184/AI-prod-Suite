@@ -1,5 +1,7 @@
 'use client'
 
+import { confirmAction } from '@/components/feedback/dialogs'
+
 import { useEffect, useState } from 'react'
 import { Check, Copy, Loader2, Pause, Play, RefreshCw, Webhook, Clock, AlertTriangle } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -101,7 +103,7 @@ function WebhookSettings({ workflowId, publishedVersion, dirty, canEdit, signed 
             {hook.enabled ? 'New URL' : 'Create URL'}
           </button>
           {hook.enabled && (
-            <button disabled={busy} onClick={() => confirm('Turn the webhook off? Calls to its URL will fail.') && act(() => workflowsApi.deleteHook(workflowId))} className={cn(ui.btnDanger, 'h-8 px-3 text-[12px]')}>
+            <button disabled={busy} onClick={async () => { if (await confirmAction('Turn the webhook off? Calls to its URL will fail.')) await act(() => workflowsApi.deleteHook(workflowId)) }} className={cn(ui.btnDanger, 'h-8 px-3 text-[12px]')}>
               Turn off
             </button>
           )}
