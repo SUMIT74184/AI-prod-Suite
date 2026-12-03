@@ -613,7 +613,7 @@ export default function WorkflowEditor() {
         continue
       }
       const preset = block?.presets.find(p => p.key === n.data.config.preset)
-      if (block?.type === 'ai.prompt') {
+      if (block?.type === 'ai.prompt' || block?.type === 'ai.library_prompt') {
         if (producesText(block, n.data.config)) refs.push(`steps.${id}.output.text`)
         else if (preset?.shape && typeof preset.shape === 'object') refs.push(...Object.keys(preset.shape).map(k => `steps.${id}.output.${k}`))
         else refs.push(`steps.${id}.output`)

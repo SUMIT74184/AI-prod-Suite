@@ -462,7 +462,11 @@ function ResearchAssistantContent() {
               {trackedFiles.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {trackedFiles.map((tf, i) => (
-                    <div key={i} className="flex items-center gap-2 rounded-full border border-[var(--ws-line)]/[0.08] bg-[var(--ws-overlay)]/[0.03] py-1 pl-2.5 pr-3">
+                    <div
+                      key={i}
+                      title={tf.status === 'error' ? tf.error || 'Upload failed' : tf.status === 'indexed' && tf.chunkCount ? `${tf.chunkCount} passages indexed` : undefined}
+                      className="flex items-center gap-2 rounded-full border border-[var(--ws-line)]/[0.08] bg-[var(--ws-overlay)]/[0.03] py-1 pl-2.5 pr-3"
+                    >
                       <FileText className="h-3.5 w-3.5 text-[#a0c3ec]" />
                       <span className="max-w-[140px] truncate text-[12px] text-gray-200">{tf.file.name}</span>
                       {tf.status === 'uploading' || tf.status === 'processing' ? (
@@ -531,7 +535,7 @@ function ResearchAssistantContent() {
 // ---------------------------------------------------------------------------
 function ResearchIntro() {
   const steps = [
-    { n: '01', icon: UploadCloud, title: 'Ingest sources', body: 'PDFs, docs, images, YouTube transcripts or any web page — via the + button.' },
+    { n: '01', icon: UploadCloud, title: 'Ingest sources', body: 'PDF, Word and text files, YouTube transcripts or any web page — via the + button.' },
     { n: '02', icon: MessageSquare, title: 'Ask anything', body: 'Answers are retrieved from your sources, not recalled from memory.' },
     { n: '03', icon: Layers, title: 'Generate artefacts', body: 'Summaries, notes, flashcards, quizzes, citations and mind maps.' },
   ]
@@ -741,7 +745,7 @@ function ChatInput({
         ref={fileInputRef}
         onChange={handleFileChange}
         className="hidden"
-        accept=".pdf,.txt,.md,.csv,.doc,.docx,.png,.jpg,.jpeg"
+        accept=".pdf,.docx,.txt"
       />
 
       {/* Dropdown Menu */}
@@ -750,7 +754,7 @@ function ChatInput({
           <div className="p-1.5">
             <div className="px-2.5 pb-1.5 pt-2 font-mono text-[10px] uppercase tracking-[0.16em] text-gray-500">Ingest sources</div>
             {[
-              { onClick: handleFileClick, icon: <UploadCloud className="h-4 w-4 text-[#c4b5fd]" />, label: 'Upload files / images', hint: 'PDF · DOCX · TXT · PNG' },
+              { onClick: handleFileClick, icon: <UploadCloud className="h-4 w-4 text-[#c4b5fd]" />, label: 'Upload files', hint: 'PDF · DOCX · TXT · up to 50 MB' },
               { onClick: () => { setInputMode('youtube'); setMenuOpen(false); setInput(''); }, icon: <BrandIcon brand="youtube" className="h-4 w-4" />, label: 'YouTube URL', hint: 'Transcript' },
               { onClick: () => { setInputMode('web'); setMenuOpen(false); setInput(''); }, icon: <Link2 className="h-4 w-4 text-[#a0c3ec]" />, label: 'Web page URL', hint: 'Article · docs' },
             ].map(item => (

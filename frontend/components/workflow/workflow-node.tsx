@@ -33,6 +33,7 @@ function configPreview(data: StepData): { label: string; value: string } {
     case 'output.display': return { label: value('format', 'text').toUpperCase(), value: value('label', 'Workflow result') }
     case 'output.export_pdf': return { label: 'PDF', value: value('filename', 'report') }
     case 'ai.prompt': return { label: 'PROMPT', value: value('instructions', data.visual?.hint || 'Add instructions') }
+    case 'ai.library_prompt': return { label: c.version ? `LIBRARY · V${c.version}` : 'LIBRARY · LIVE', value: value('prompt_name', 'Choose a prompt') }
     case 'logic.condition': return { label: 'IF', value: value('operator', 'is not empty').replace(/_/g, ' ') }
     case 'data.store_read':
     case 'data.store_write': return { label: 'TABLE', value: value('table', 'Choose a table') }

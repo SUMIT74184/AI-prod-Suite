@@ -21,7 +21,7 @@ export interface JsonSchema {
   maxLength?: number
   maxItems?: number
   pattern?: string
-  ui?: 'textarea' | 'json'
+  ui?: 'textarea' | 'json' | 'library_prompt'
   template?: boolean
   /** The field may use {{secrets.NAME}} */
   secrets?: boolean

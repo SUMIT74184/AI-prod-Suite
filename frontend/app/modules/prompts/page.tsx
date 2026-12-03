@@ -25,6 +25,8 @@ import { cn } from '@/lib/utils'
 import { ModuleHeader, MonoLabel, StatusDot, Kbd, ui } from '@/components/workspace/kit'
 import { SegmentTabs } from '@/components/workspace/review-report'
 import { apiFetch } from '@/lib/api'
+import VersionsPanel from '@/components/prompts/versions-panel'
+import { promptVariables } from '@/lib/prompts'
 import { aiApi, keyModels, type AIModel } from '@/lib/ai'
 
 
@@ -38,6 +40,9 @@ interface SavedPrompt {
   system_prompt?: string
   user_prompt?: string
   latest_version: number
+  /** The version workflow steps set to "Live" run */
+  live_version?: number
+  pinned_live?: boolean
   is_favorite?: boolean
 }
 
@@ -150,7 +155,8 @@ export default function PromptLibraryPage() {
         const data = await res.json()
         setPrompts(data)
         if (data.length > 0 && !activePromptId) {
-          handleLoadPrompt(data[0])
+          const wanted = new URLSearchParams(window.location.search).get('prompt')
+          handleLoadPrompt(data.find((p: SavedPrompt) => p.id === wanted) ?? data[0])
         }
       }
     } catch (err) {
@@ -178,9 +184,7 @@ export default function PromptLibraryPage() {
 
   // Extract variables via regex {{var}}
   const extractedVariables = useMemo(() => {
-    const regex = /{{([^}]+)}}/g
-    const matches = Array.from(`${systemPrompt} ${userPrompt}`.matchAll(regex))
-    return Array.from(new Set(matches.map(m => m[1].trim())))
+    return promptVariables(systemPrompt, userPrompt)
   }, [systemPrompt, userPrompt])
 
   const handleLoadPrompt = (prompt: SavedPrompt) => {
@@ -670,6 +674,12 @@ export default function PromptLibraryPage() {
                   v{activePrompt?.latest_version || 1}
                 </span>
               )}
+              {activePromptId && activePrompt?.live_version && (
+                <span className={cn(ui.chip, 'shrink-0')} title="The version workflow steps set to Live run">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  live v{activePrompt.live_version}
+                </span>
+              )}
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
@@ -679,7 +689,7 @@ export default function PromptLibraryPage() {
                 </button>
               )}
               <button onClick={handleSavePrompt} className={ui.btnOutline}>
-                <Save className="h-3.5 w-3.5" /> <span className="hidden sm:inline">{activePromptId ? 'Save Version' : 'Save Draft'}</span><span className="sm:hidden">Save</span>
+                <Save className="h-3.5 w-3.5" /> <span className="hidden sm:inline">{activePromptId ? 'Save as new version' : 'Save to library'}</span><span className="sm:hidden">Save</span>
               </button>
             </div>
           </div>
@@ -789,13 +799,14 @@ export default function PromptLibraryPage() {
                 { v: 'settings', icon: Settings2, label: 'Params' },
                 { v: 'schema', icon: Code2, label: 'Schema' },
                 { v: 'history', icon: History, label: 'History' },
+                { v: 'versions', icon: GitBranch, label: 'Versions' },
               ].map(t => (
                 <TabsTrigger
                   key={t.v}
                   value={t.v}
-                  className="relative h-full flex-1 rounded-none border-0 font-mono text-[10.5px] uppercase tracking-[0.14em] text-gray-500 after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-[var(--ws-accent)] after:opacity-0 after:transition-opacity data-[state=active]:border-0 data-[state=active]:bg-transparent data-[state=active]:text-[var(--ws-ink)] data-[state=active]:after:opacity-100"
+                  className="relative h-full flex-1 rounded-none border-0 px-1 font-mono text-[10px] uppercase tracking-[0.08em] text-gray-500 after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-[var(--ws-accent)] after:opacity-0 after:transition-opacity data-[state=active]:border-0 data-[state=active]:bg-transparent data-[state=active]:text-[var(--ws-ink)] data-[state=active]:after:opacity-100"
                 >
-                  <t.icon className="mr-1.5 h-3.5 w-3.5" /> {t.label}
+                  <t.icon className="mr-1 h-3 w-3" /> {t.label}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -888,6 +899,22 @@ export default function PromptLibraryPage() {
                   <div className="p-6 text-center text-[12.5px] text-gray-600">No execution history recorded</div>
                 )}
               </div>
+            </TabsContent>
+
+            <TabsContent value="versions" className="m-0 flex-1 overflow-y-auto p-0 outline-none">
+              <VersionsPanel
+                promptId={activePromptId}
+                refreshKey={activePrompt?.latest_version}
+                editorSystem={systemPrompt}
+                editorUser={userPrompt}
+                onRestore={v => {
+                  setSystemPrompt(v.system_prompt)
+                  setUserPrompt(v.user_prompt)
+                  showToast(`v${v.version_number} is in the editor. Save to keep it as a new version.`, 'success')
+                }}
+                onChanged={fetchPrompts}
+                notify={showToast}
+              />
             </TabsContent>
           </Tabs>
         </div>

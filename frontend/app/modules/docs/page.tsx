@@ -1,15 +1,25 @@
 'use client'
 
 import Link from 'next/link'
-import { ArrowUpRight, BookOpen, Users } from 'lucide-react'
-import { BrandIcon, BrandTile } from '@/components/brand-icons'
+import { ArrowUpRight, BookOpen, Library, Users } from 'lucide-react'
+import { BrandTile } from '@/components/brand-icons'
 import { cn } from '@/lib/utils'
 import { ModuleHeader, MonoLabel, ui } from '@/components/workspace/kit'
-import { MODULES } from '@/components/layout/nav'
+import { MODULES, type NavModule } from '@/components/layout/nav'
 
-// Modules that have a full guide; the rest link to the module itself for now
+// The Prompt Library lives in the top bar rather than in MODULES, but it gets a guide like the others
+const DOC_MODULES: NavModule[] = [
+  ...MODULES,
+  { id: 'prompts', href: '/modules/prompts', label: 'Prompt Library', blurb: 'Write, test and version prompts across models', icon: Library },
+]
+
+// Each module's guide: app/modules/<module>/docs/page.tsx. A module without one links to the module itself
 const GUIDES: Record<string, string> = {
+  'research-assistant': '/modules/research-assistant/docs',
   'code-reviewer': '/modules/code-reviewer/docs',
+  'web-research-agent': '/modules/web-research-agent/docs',
+  'workflow-automation': '/modules/workflow-automation/docs',
+  'prompts': '/modules/prompts/docs',
 }
 
 const WORKSPACE_TOPICS = [
@@ -27,7 +37,7 @@ export default function DocsHome() {
           <section>
             <MonoLabel index="01">Modules</MonoLabel>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {MODULES.map(m => {
+              {DOC_MODULES.map(m => {
                 const Icon = m.icon
                 const guide = GUIDES[m.id]
                 return (
@@ -63,7 +73,7 @@ export default function DocsHome() {
           </section>
 
           <p className="flex items-center gap-2 text-[12.5px] text-gray-600">
-            <BookOpen className="h-3.5 w-3.5" /> Running it yourself? The install steps are in docs/setup.md in the repository.
+            <BookOpen className="h-3.5 w-3.5" /> Running it yourself? The install steps are under Quick start in the repository&apos;s README.md.
           </p>
         </div>
       </div>

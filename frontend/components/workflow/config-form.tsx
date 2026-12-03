@@ -5,6 +5,7 @@ import { Plus, Trash2, Braces } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ui } from '@/components/workspace/kit'
 import type { BlockPreset, JsonSchema } from '@/lib/workflows/types'
+import LibraryPromptForm from '@/components/workflow/library-prompt-form'
 
 /**
  * The inspector form for one step, built from the block's JSON Schema (pydantic output).
@@ -24,6 +25,9 @@ export default function ConfigForm({
   readOnly?: boolean
 }) {
   const props = schema.properties ?? {}
+  if (schema.ui === 'library_prompt') {
+    return <LibraryPromptForm value={value} onChange={onChange} issues={issues} references={references} readOnly={readOnly} />
+  }
   return (
     <div className="space-y-4">
       {Object.entries(props).map(([key, raw]) => {
@@ -211,7 +215,7 @@ function Field({
   return <JsonText value={value} onChange={onChange} template={!!s.template} references={references} readOnly={readOnly} />
 }
 
-function TemplateText({ value, onChange, multiline, template, references, readOnly }: {
+export function TemplateText({ value, onChange, multiline, template, references, readOnly }: {
   value: string; onChange: (v: string) => void; multiline: boolean; template: boolean; references: string[]; readOnly?: boolean
 }) {
   const cls = cn('ws-field w-full px-3 text-[13px]', template && 'font-mono text-[12px]')

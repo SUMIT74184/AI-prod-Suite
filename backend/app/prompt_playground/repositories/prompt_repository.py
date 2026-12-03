@@ -13,12 +13,14 @@ Response shapes match the old SQLite layer so the frontend is unchanged
 
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import delete, func, insert, select, update
+import uuid
+
+from sqlalchemy import String, and_, cast, delete, func, insert, select, update
 from sqlalchemy.engine import Connection
 
 from app.core.auth import AuthContext, audit
 from app.core.db import transaction
-from app.core.schema import prompt_runs, prompt_versions, prompts
+from app.core.schema import prompt_runs, prompt_versions, prompts, workflow_versions, workflows
 
 
 def _iso(value) -> Optional[str]:
@@ -30,6 +32,8 @@ def _prompt_dict(row) -> Dict[str, Any]:
         "id": str(row["id"]), "name": row["name"], "description": row["description"] or "",
         "section": row["section"], "tags": list(row["tags"] or []), "is_favorite": bool(row["is_favorite"]),
         "created_by": row["created_by"], "status": row["status"], "latest_version": row["latest_version"],
+        # The version workflows use when they follow "Live"; pinned_live says an owner chose it
+        "live_version": row["live_version"] or row["latest_version"], "pinned_live": row["live_version"] is not None,
         "created_at": _iso(row["created_at"]), "updated_at": _iso(row["updated_at"]),
     }
 
@@ -44,12 +48,17 @@ def _version_dict(row) -> Dict[str, Any]:
     }
 
 
+def _is_uuid(value: Any) -> bool:
+    try:
+        uuid.UUID(str(value))
+        return True
+    except ValueError:
+        return False
+
+
 def _owned(conn: Connection, ctx: AuthContext, prompt_id: str):
     """The prompt row if it is in the caller's workspace, else None. Locks it for update."""
-    try:
-        import uuid
-        uuid.UUID(str(prompt_id))
-    except ValueError:
+    if not _is_uuid(prompt_id):
         return None
     return conn.execute(
         select(prompts).where(prompts.c.id == prompt_id, prompts.c.workspace_id == ctx.workspace_id).with_for_update()
@@ -160,6 +169,50 @@ class PromptRepository:
         return PromptRepository.get_prompt_by_id(ctx, prompt_id)
 
     @staticmethod
+    def set_live_version(ctx: AuthContext, prompt_id: str, version: Optional[int]) -> Optional[Dict[str, Any]]:
+        """Choose the version workflows use when they follow "Live". None: follow the latest version."""
+        with transaction() as conn:
+            row = _owned(conn, ctx, prompt_id)
+            if row is None:
+                return None
+            if version is not None:
+                exists = conn.execute(select(prompt_versions.c.id).where(
+                    prompt_versions.c.prompt_id == prompt_id, prompt_versions.c.version_number == version)).first()
+                if exists is None:
+                    raise ValueError(f"Version {version} doesn't exist.")
+            conn.execute(update(prompts).where(prompts.c.id == prompt_id)
+                         .values(live_version=version, updated_at=func.now()))
+            audit(ctx, "prompt.live", "prompt", prompt_id, {"version": version}, conn=conn)
+        return PromptRepository.get_prompt_by_id(ctx, prompt_id)
+
+    @staticmethod
+    def get_usage(ctx: AuthContext, prompt_id: str) -> List[Dict[str, Any]]:
+        """Workflows in the workspace whose draft or published version has a step using this prompt."""
+        if not _is_uuid(prompt_id):
+            return []
+        needle = f'%"prompt_id": "{prompt_id}"%'
+        published = workflow_versions.alias("published")
+        q = (
+            select(workflows.c.id, workflows.c.name, workflows.c.published_version, workflows.c.draft_definition,
+                   published.c.definition.label("published_definition"))
+            .select_from(workflows.outerjoin(published, and_(published.c.workflow_id == workflows.c.id,
+                                                             published.c.version == workflows.c.published_version)))
+            .where(workflows.c.workspace_id == ctx.workspace_id, workflows.c.status != "archived")
+            .where(cast(workflows.c.draft_definition, String).like(needle)
+                   | cast(published.c.definition, String).like(needle))
+            .order_by(workflows.c.name)
+        )
+        with transaction() as conn:
+            rows = conn.execute(q).mappings().all()
+        out = []
+        for r in rows:
+            steps = _library_steps(r["published_definition"], prompt_id) or _library_steps(r["draft_definition"], prompt_id)
+            out.append({"workflow_id": str(r["id"]), "name": r["name"], "published_version": r["published_version"],
+                        "in_published": bool(_library_steps(r["published_definition"], prompt_id)),
+                        "versions": sorted({s for s in steps}, key=lambda v: (v is not None, v or 0))})
+        return out
+
+    @staticmethod
     def record_run(ctx: AuthContext, prompt_id: Optional[str], version_id: Optional[str], provider: str,
                    model: str, latency_ms: float, input_tokens: int, output_tokens: int, total_tokens: int,
                    estimated_cost_usd: float, status: str, output_text: str) -> Dict[str, Any]:
@@ -201,3 +254,30 @@ class PromptRepository:
             "estimated_cost_usd": r["estimated_cost_usd"], "status": r["status"],
             "output_text": r["output_text"], "timestamp": _iso(r["created_at"]),
         } for r in rows]
+
+
+def _library_steps(definition: Optional[Dict[str, Any]], prompt_id: str) -> List[Optional[int]]:
+    """The version setting (None: live) of each library-prompt step in a workflow definition that uses this prompt."""
+    if not isinstance(definition, dict):
+        return []
+    return [(n.get("config") or {}).get("version") for n in definition.get("nodes") or []
+            if n.get("type") == "ai.library_prompt" and (n.get("config") or {}).get("prompt_id") == prompt_id]
+
+
+def version_for_workspace(workspace_id: str, prompt_id: str, version: Optional[int] = None) -> Dict[str, Any]:
+    """A prompt version for the workflow engine, which runs without a signed-in user.
+    version None: the prompt's live version. Raises LookupError with a message for the user."""
+    if not _is_uuid(prompt_id):
+        raise LookupError("Choose a prompt from the library.")
+    with transaction() as conn:
+        row = conn.execute(select(prompts).where(prompts.c.id == prompt_id,
+                                                 prompts.c.workspace_id == workspace_id)).mappings().first()
+        if row is None:
+            raise LookupError("The library prompt this step uses was deleted. Choose another one.")
+        number = version or row["live_version"] or row["latest_version"]
+        v = conn.execute(select(prompt_versions).where(prompt_versions.c.prompt_id == prompt_id,
+                                                       prompt_versions.c.version_number == number)).mappings().first()
+    if v is None:
+        raise LookupError(f"Version {number} of “{row['name']}” doesn't exist any more.")
+    return {"prompt_id": prompt_id, "name": row["name"], "version": number,
+            "system_prompt": v["system_prompt"] or "", "user_prompt": v["user_prompt"]}

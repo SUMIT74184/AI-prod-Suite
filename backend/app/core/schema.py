@@ -109,6 +109,8 @@ prompts = Table(
     Column("created_by", Text, ForeignKey("users.id", ondelete="SET NULL")),
     Column("status", Text, nullable=False, server_default="Draft"),
     Column("latest_version", Integer, nullable=False, server_default="1"),
+    # The version workflows use when they follow "Live"; NULL: always the latest
+    Column("live_version", Integer),
     _created_at(),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Index(None, "workspace_id", "updated_at"),

@@ -8,6 +8,7 @@ import uuid
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 from app.prompt_playground.schemas.prompt_schema import PromptCreate, PromptResponse, PromptUpdate
 from app.prompt_playground.schemas.execution_schema import ExecuteRequest, ExecuteResponse, CompareRequest, CompareResponse
 from app.prompt_playground.repositories.prompt_repository import PromptRepository
@@ -133,6 +134,28 @@ def update_prompt(prompt_id: str, payload: PromptUpdate, ctx: AuthContext = Depe
     if not result:
         raise HTTPException(status_code=404, detail="Prompt not found")
     return result
+
+class LiveVersion(BaseModel):
+    version: Optional[int] = Field(default=None, ge=1, description="None: follow the latest version")
+
+
+@router.put("/prompts/{prompt_id}/live")
+def set_live_version(prompt_id: str, payload: LiveVersion, ctx: AuthContext = Depends(require_role("editor"))) -> Dict[str, Any]:
+    """Choose the version that workflow steps following "Live" use."""
+    try:
+        result = PromptRepository.set_live_version(ctx, prompt_id, payload.version)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    if not result:
+        raise HTTPException(status_code=404, detail="Prompt not found")
+    return result
+
+
+@router.get("/prompts/{prompt_id}/usage")
+def get_usage(prompt_id: str, ctx: AuthContext = Depends(require_role("viewer"))) -> List[Dict[str, Any]]:
+    """Workflows with a step that uses this prompt, so an editor knows what a change affects."""
+    return PromptRepository.get_usage(ctx, prompt_id)
+
 
 @router.post("/execute", response_model=ExecuteResponse)
 async def execute_prompt(request: ExecuteRequest, ctx: AuthContext = Depends(require_role("editor"))) -> ExecuteResponse:

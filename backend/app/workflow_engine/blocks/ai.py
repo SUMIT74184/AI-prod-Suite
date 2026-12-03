@@ -150,35 +150,45 @@ class AIPrompt(Block):
     async def run(self, ctx: StepContext, config: AIConfig) -> Dict[str, Any]:
         if not str(config.input).strip():
             raise BlockError("The input is empty.")
-        ctx.use_llm_call()
         system, prompt, fmt = build_prompt(config, config.input)
-        usage: Dict[str, Any] = {}
-        try:
-            # The workspace's model and key for workflows (Settings -> AI models)
-            route = await asyncio.to_thread(llm_routing.resolve, ctx.workspace_id, "workflow-automation")
-        except LLMNotConfigured as exc:
-            raise BlockError(str(exc), retryable=False)
-        try:
-            with llm_routing.use(route):          # to_thread copies this context into the call's thread
-                reply = await asyncio.to_thread(generate_text_cancellable, prompt, ctx.cancel,
-                                                timeout=110.0, system=system, usage=usage)
-        except LLMCancelled:
-            raise asyncio.CancelledError()
-        except httpx.HTTPStatusError as exc:
-            code = exc.response.status_code
-            # Own-key errors say which provider and why; the server key's say only the code
-            detail = str(exc) if route.own_key else f"The model provider answered HTTP {code}."
-            raise BlockError(detail[:300], retryable=code == 429 or code >= 500)
-        except (httpx.TimeoutException, httpx.TransportError) as exc:
-            raise BlockError(f"Couldn't reach the model provider: {exc}", retryable=True)
-        except RuntimeError as exc:
-            raise BlockError(str(exc)[:300], retryable=True)
-        finally:
-            ctx.meta.update({k: v for k, v in usage.items() if v is not None})
-        reply = (reply or "").strip()
-        if not reply:
-            raise BlockError("The model returned an empty reply.", retryable=True)
-        if fmt == "json":
-            parsed = parse_json_reply(reply)
-            return parsed if isinstance(parsed, dict) else {"value": parsed}
-        return {"text": reply}
+        reply = await ask_model(ctx, system, prompt)
+        return reply_output(reply, fmt)
+
+
+async def ask_model(ctx: StepContext, system: str, prompt: str) -> str:
+    """One call to the workspace's workflow model (Settings -> AI models). Returns the non-empty reply."""
+    ctx.use_llm_call()
+    usage: Dict[str, Any] = {}
+    try:
+        route = await asyncio.to_thread(llm_routing.resolve, ctx.workspace_id, "workflow-automation")
+    except LLMNotConfigured as exc:
+        raise BlockError(str(exc), retryable=False)
+    try:
+        with llm_routing.use(route):          # to_thread copies this context into the call's thread
+            reply = await asyncio.to_thread(generate_text_cancellable, prompt, ctx.cancel,
+                                            timeout=110.0, system=system, usage=usage)
+    except LLMCancelled:
+        raise asyncio.CancelledError()
+    except httpx.HTTPStatusError as exc:
+        code = exc.response.status_code
+        # Own-key errors say which provider and why; the server key's say only the code
+        detail = str(exc) if route.own_key else f"The model provider answered HTTP {code}."
+        raise BlockError(detail[:300], retryable=code == 429 or code >= 500)
+    except (httpx.TimeoutException, httpx.TransportError) as exc:
+        raise BlockError(f"Couldn't reach the model provider: {exc}", retryable=True)
+    except RuntimeError as exc:
+        raise BlockError(str(exc)[:300], retryable=True)
+    finally:
+        ctx.meta.update({k: v for k, v in usage.items() if v is not None})
+    reply = (reply or "").strip()
+    if not reply:
+        raise BlockError("The model returned an empty reply.", retryable=True)
+    return reply
+
+
+def reply_output(reply: str, fmt: str) -> Dict[str, Any]:
+    """A step's output from the model's reply: {text} for text, the parsed object for JSON."""
+    if fmt == "json":
+        parsed = parse_json_reply(reply)
+        return parsed if isinstance(parsed, dict) else {"value": parsed}
+    return {"text": reply}

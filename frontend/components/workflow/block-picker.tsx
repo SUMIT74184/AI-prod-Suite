@@ -21,7 +21,7 @@ export type PickerMode =
   | { kind: 'after'; label: string }
   | { kind: 'between'; from: string; to: string }
 
-const POPULAR = ['trigger.file_upload', 'ai.prompt:extract_skills', 'ai.prompt:summarize', 'ai.prompt:generate_content', 'action.http_request', 'output.display']
+const POPULAR = ['trigger.file_upload', 'ai.prompt:extract_skills', 'ai.prompt:summarize', 'ai.library_prompt', 'ai.prompt:generate_content', 'action.http_request', 'output.display']
 
 // Zapier-style "Add a step" dialog: categories on the left, searchable block grid on the right
 export default function BlockPicker({

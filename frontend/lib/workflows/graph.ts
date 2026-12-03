@@ -170,6 +170,7 @@ export function initialConfig(block: BlockDef, preset: string | undefined, paren
 }
 
 export function producesText(block: BlockDef | undefined, config: Record<string, unknown>): boolean {
+  if (block?.type === 'ai.library_prompt') return (config.output_format ?? 'text') === 'text'
   if (!block || block.type !== 'ai.prompt') return false
   const preset = block.presets.find(p => p.key === config.preset)
   return (config.output_format ?? preset?.output_format ?? 'text') === 'text'
